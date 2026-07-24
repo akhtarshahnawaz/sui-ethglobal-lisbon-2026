@@ -1,0 +1,43 @@
+# Planning workspace (local only, not part of the deliverable)
+plan/
+
+# Dependencies
+node_modules/
+.pnp.*
+.yarn/*
+
+# Build output
+.next/
+out/
+dist/
+build/
+
+# Move build artifacts
+build/
+*.mv
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+*.key
+*.keystore
+sui.keystore
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Test / coverage
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
