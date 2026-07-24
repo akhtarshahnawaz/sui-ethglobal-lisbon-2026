@@ -1,0 +1,165 @@
+@import 'tailwindcss';
+
+/* ============================================================================
+   SatoshiFlow design tokens.
+
+   Dark-first. This is a fintech surface: the register is calm and precise, not
+   exciting. No gradients on data surfaces, no glow, no bounce.
+
+   Two rules carry most of the weight:
+     1. Every numeral renders in the mono face with tabular figures. A balance
+        that shifts horizontally as it ticks reads as unstable software.
+     2. Bitcoin orange is reserved for Bitcoin-side elements only. The moment an
+        asset becomes hBTC on Sui it renders in the neutral/accent palette. This
+        makes the two sides of the bridge distinguishable at a glance, which is
+        exactly the confusion a bridge UI has to design away.
+   ========================================================================= */
+
+@theme {
+  /* Surfaces */
+  --color-base: #0a0c10;
+  --color-surface: #12151c;
+  --color-surface-2: #181c25;
+  --color-inset: #0d1016;
+  --color-hover: #1e232e;
+
+  /* Borders */
+  --color-line-subtle: #232936;
+  --color-line: #2e3644;
+  --color-line-strong: #3d4757;
+
+  /* Text */
+  --color-fg: #e8ecf3;
+  --color-fg-muted: #9ba5b7;
+  --color-fg-subtle: #6b7688;
+  --color-fg-inverse: #0a0c10;
+
+  /* Brand */
+  --color-accent: #4da2ff;
+  --color-accent-hover: #6bb3ff;
+  --color-accent-muted: #4da2ff1f;
+
+  /* Bitcoin orange — BTC-side elements ONLY. Never a CTA, never a warning. */
+  --color-btc: #f7931a;
+  --color-btc-muted: #f7931a1f;
+
+  /* Semantic */
+  --color-positive: #2ecc71;
+  --color-positive-muted: #2ecc711f;
+  --color-negative: #f0616d;
+  --color-negative-muted: #f0616d1f;
+  --color-warning: #f5a524;
+  --color-warning-muted: #f5a5241f;
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  /* Type */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono-stack), ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-line);
+  }
+
+  html {
+    color-scheme: dark;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--color-base);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 20px;
+    font-feature-settings: 'cv05', 'ss01';
+  }
+
+  /* Every numeral in the app goes through this. Tabular figures are not
+     optional — see rule 1 above. */
+  .tnum {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum';
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  ::selection {
+    background: var(--color-accent-muted);
+  }
+
+  /* Scrollbars, because an unstyled scrollbar on a dark surface is a tell. */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-line);
+    border-radius: 999px;
+    border: 2px solid var(--color-base);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-line-strong);
+  }
+}
+
+@layer utilities {
+  .skeleton {
+    background: linear-gradient(
+      90deg,
+      var(--color-surface-2) 25%,
+      var(--color-hover) 37%,
+      var(--color-surface-2) 63%
+    );
+    background-size: 400% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+
+  @keyframes shimmer {
+    0% {
+      background-position: 100% 50%;
+    }
+    100% {
+      background-position: 0 50%;
+    }
+  }
+
+  .pulse-dot {
+    animation: pulse-dot 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse-dot {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.35;
+    }
+  }
+}
+
+/* Honour the user's motion preference. Everything above is decorative. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
