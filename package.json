@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@mysten/dapp-kit": "1.1.9",
+    "@mysten/deepbook-v3": "^1.5.9",
     "@mysten/hashi": "0.6.0",
     "@mysten/sui": "2.22.1",
     "@tanstack/react-query": "^5.62.0",
