@@ -131,7 +131,7 @@ export function DepositProgress({ digest }: { digest: string }) {
   return (
     <Card>
       <CardHeader
-        title="Deposit in progress"
+        title={minted ? 'Deposit complete' : expired ? 'Deposit expired' : 'Deposit in progress'}
         description={
           minted ? (
             'Complete — hBTC is in your wallet.'

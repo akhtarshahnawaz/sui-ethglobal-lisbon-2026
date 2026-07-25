@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useCurrentAccount } from '@mysten/dapp-kit';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Radar } from 'lucide-react';
@@ -14,45 +14,28 @@ import {
 } from '@/components/ui/primitives';
 import { ErrorNotice } from '@/components/ui/error-notice';
 import { useDepositWatcher, type DepositGroup } from '@/hooks/use-deposit-watcher';
-import { useHashiConfig } from '@/hooks/use-hashi';
+import { useHashiConfig, useRecordedDeposits } from '@/hooks/use-hashi';
 import { useExecuteTransaction } from '@/lib/sui/execute';
 import { suiClient } from '@/lib/sui/client';
 import { normaliseError, type NormalisedError } from '@/lib/errors';
-import { getTracked, trackOperation } from '@/lib/tracked';
+import { trackOperation } from '@/lib/tracked';
 import { btcTxUrl } from '@/lib/config';
 
 export function DetectedDeposits({ onSubmitted }: { onSubmitted: (digest: string) => void }) {
-  const account = useCurrentAccount();
   const { data: groups, isLoading, isError, error } = useDepositWatcher();
 
   /**
-   * Transactions already recorded from this browser, keyed by Bitcoin txid.
+   * Which detected transactions have already been recorded, keyed by txid.
    *
-   * `findUsedUtxos` only reports a UTXO as used once the committee has APPROVED
-   * it, which can be hours after recording. Relying on it alone left the button
-   * live through that whole window, inviting a duplicate submission that the
-   * chain would abort — exactly the wasted signature the pre-flight exists to
-   * prevent. Local tracking closes the gap.
+   * Chain-backed (see useRecordedDeposits), so this survives cleared site data
+   * and works on a device that never submitted the deposit.
    *
-   * Populated after mount rather than in a state initialiser: localStorage does
-   * not exist during SSR and seeding from it would risk a hydration mismatch.
+   * It has to exist separately from `findUsedUtxos`, which only reports a UTXO
+   * as used once the committee has APPROVED it — up to hours after recording.
+   * Relying on that alone left the button live for the whole gap, inviting a
+   * duplicate submission the chain would then abort.
    */
-  const [recorded, setRecorded] = useState<Map<string, string>>(new Map());
-
-  useEffect(() => {
-    if (!account) return;
-    setRecorded(
-      new Map(
-        getTracked(account.address)
-          .filter((entry) => entry.kind === 'deposit')
-          .map((entry) => [entry.btcTxid, entry.suiDigest]),
-      ),
-    );
-  }, [account]);
-
-  const markRecorded = useCallback((txid: string, digest: string) => {
-    setRecorded((prev) => new Map(prev).set(txid, digest));
-  }, []);
+  const recorded = useRecordedDeposits();
 
   if (isLoading) {
     return (
@@ -91,7 +74,6 @@ export function DetectedDeposits({ onSubmitted }: { onSubmitted: (digest: string
           key={group.txid}
           group={group}
           recordedDigest={recorded.get(group.txid) ?? null}
-          onRecorded={markRecorded}
           onSubmitted={onSubmitted}
         />
       ))}
@@ -102,13 +84,11 @@ export function DetectedDeposits({ onSubmitted }: { onSubmitted: (digest: string
 function DepositRow({
   group,
   recordedDigest,
-  onRecorded,
   onSubmitted,
 }: {
   group: DepositGroup;
-  /** Set once this txid has been recorded from this browser, before approval. */
+  /** Sui digest, once this txid has been recorded. Null while unrecorded. */
   recordedDigest: string | null;
-  onRecorded: (txid: string, digest: string) => void;
   onSubmitted: (digest: string) => void;
 }) {
   const account = useCurrentAccount();
@@ -158,7 +138,6 @@ function DepositRow({
         startedAt: Date.now(),
       });
 
-      onRecorded(group.txid, result.digest);
       void queryClient.invalidateQueries({ queryKey: ['btc', 'watch'] });
       void queryClient.invalidateQueries({ queryKey: ['hashi', 'history'] });
       onSubmitted(result.digest);

@@ -1,9 +1,11 @@
 'use client';
 
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useCurrentAccount, useSuiClientQuery } from '@mysten/dapp-kit';
 import { suiClient } from '@/lib/sui/client';
 import { assertHashiDeployment } from '@/lib/config';
+import { getTracked } from '@/lib/tracked';
 
 /** Poll only while the tab is visible — a hidden tab does not need fresh chain state. */
 function visibleRefetch(intervalMs: number) {
@@ -89,6 +91,45 @@ export function useTransactionHistory() {
     enabled: Boolean(account?.address),
     refetchInterval: visibleRefetch(20_000),
   });
+}
+
+/**
+ * Every deposit this address has recorded, keyed by Bitcoin txid.
+ *
+ * Chain first, localStorage second — and that order matters. An earlier version
+ * derived in-flight state from localStorage alone, so clearing site data (or
+ * opening the app in another browser, or on a phone) lost track of a deposit
+ * that was sitting on-chain the whole time and fully queryable. The button to
+ * record it went live again, inviting a duplicate.
+ *
+ * localStorage now only covers the short window between submitting and the
+ * indexer picking the deposit up, which is the job it was always meant to do.
+ */
+export function useRecordedDeposits() {
+  const account = useCurrentAccount();
+  const { data: history } = useTransactionHistory();
+
+  return useMemo(() => {
+    const byTxid = new Map<string, string>();
+
+    // Local cache: covers indexer lag immediately after submitting.
+    if (account) {
+      for (const op of getTracked(account.address)) {
+        if (op.kind === 'deposit') byTxid.set(strip0x(op.btcTxid), op.suiDigest);
+      }
+    }
+
+    // Chain: authoritative, and survives cleared storage or a different device.
+    for (const item of history ?? []) {
+      if (item.kind === 'deposit') byTxid.set(strip0x(item.btcTxid), item.suiTxDigest);
+    }
+
+    return byTxid;
+  }, [account, history]);
+}
+
+function strip0x(value: string) {
+  return value.replace(/^0x/, '');
 }
 
 /** Worst-case withdrawal fee breakdown. */

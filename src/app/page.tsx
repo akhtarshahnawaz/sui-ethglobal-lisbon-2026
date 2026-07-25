@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useCurrentAccount } from '@mysten/dapp-kit';
 import { ArrowLeftRight, Wallet } from 'lucide-react';
 import { cn } from '@/lib/cn';
@@ -13,29 +13,55 @@ import { WithdrawProgress } from '@/components/bridge/withdraw-progress';
 import { ProtocolStatus } from '@/components/bridge/protocol-status';
 import { GasWarning } from '@/components/bridge/gas-warning';
 import { getTracked, pruneTracked } from '@/lib/tracked';
+import { useTransactionHistory } from '@/hooks/use-hashi';
 
 type Direction = 'deposit' | 'withdraw';
 
+/** Only resurface an operation from chain history if it is recent enough to care about. */
+const RESUME_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 export default function BridgePage() {
   const account = useCurrentAccount();
+  const { data: history } = useTransactionHistory();
   const [direction, setDirection] = useState<Direction>('deposit');
-  const [activeDeposit, setActiveDeposit] = useState<string | null>(null);
-  const [activeWithdrawal, setActiveWithdrawal] = useState<string | null>(null);
+  const [submittedDeposit, setSubmittedDeposit] = useState<string | null>(null);
+  const [submittedWithdrawal, setSubmittedWithdrawal] = useState<string | null>(null);
+  const [cachedDeposit, setCachedDeposit] = useState<string | null>(null);
+  const [cachedWithdrawal, setCachedWithdrawal] = useState<string | null>(null);
 
   /**
-   * Resume whatever was in flight when the tab was last closed. A deposit takes
-   * around 70 minutes, so this is the normal case rather than an edge case.
+   * Local cache of what was in flight, read after mount.
+   *
+   * This is a fallback, NOT the source of truth. It only covers the gap between
+   * submitting and the indexer picking the operation up — clearing site data
+   * must not lose a deposit that is sitting on chain.
    */
   useEffect(() => {
     if (!account) return;
     pruneTracked(account.address);
     const tracked = getTracked(account.address);
-    const deposit = tracked.find((entry) => entry.kind === 'deposit');
-    const withdrawal = tracked.find((entry) => entry.kind === 'withdrawal');
-    if (deposit) setActiveDeposit(deposit.suiDigest);
-    if (withdrawal) setActiveWithdrawal(withdrawal.suiDigest);
-    if (withdrawal && !deposit) setDirection('withdraw');
+    setCachedDeposit(tracked.find((e) => e.kind === 'deposit')?.suiDigest ?? null);
+    setCachedWithdrawal(tracked.find((e) => e.kind === 'withdrawal')?.suiDigest ?? null);
   }, [account]);
+
+  /** Most recent operation of each kind, from chain. Survives cleared storage. */
+  const fromChain = useMemo(() => {
+    const recent = (ms: bigint) => Date.now() - Number(ms) < RESUME_WINDOW_MS;
+    const items = history ?? [];
+    return {
+      deposit: items.find((i) => i.kind === 'deposit' && recent(i.timestampMs))?.suiTxDigest ?? null,
+      withdrawal:
+        items.find((i) => i.kind === 'withdrawal' && recent(i.timestampMs))?.suiTxDigest ?? null,
+    };
+  }, [history]);
+
+  // This session's action wins, then chain (authoritative), then local cache.
+  const activeDeposit = submittedDeposit ?? fromChain.deposit ?? cachedDeposit;
+  const activeWithdrawal = submittedWithdrawal ?? fromChain.withdrawal ?? cachedWithdrawal;
+
+  useEffect(() => {
+    if (activeWithdrawal && !activeDeposit) setDirection('withdraw');
+  }, [activeWithdrawal, activeDeposit]);
 
   return (
     <div className="py-8">
@@ -90,11 +116,11 @@ export default function BridgePage() {
                 title="Detected transactions"
                 description="Anything paying your deposit address, confirmed or not"
               />
-              <DetectedDeposits onSubmitted={setActiveDeposit} />
+              <DetectedDeposits onSubmitted={setSubmittedDeposit} />
             </Card>
           )}
 
-          {account && direction === 'withdraw' && <WithdrawForm onSubmitted={setActiveWithdrawal} />}
+          {account && direction === 'withdraw' && <WithdrawForm onSubmitted={setSubmittedWithdrawal} />}
 
           {account && direction === 'deposit' && activeDeposit && (
             <DepositProgress digest={activeDeposit} />
