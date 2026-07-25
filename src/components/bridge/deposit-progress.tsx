@@ -53,7 +53,10 @@ export function DepositProgress({ digest }: { digest: string }) {
     },
     {
       key: 'confirming',
-      title: 'Confirming on Bitcoin',
+      // Tense tracks state. A step titled "Confirming" with a tick beside it
+      // reads as still running no matter what the icon says, and the icon is
+      // the thing people check last.
+      title: confirmationsMet ? 'Confirmed on Bitcoin' : 'Confirming on Bitcoin',
       detail: confirmationsMet ? (
         btc ? (
           <>
@@ -77,7 +80,7 @@ export function DepositProgress({ digest }: { digest: string }) {
     },
     {
       key: 'approved',
-      title: 'Approved by the committee',
+      title: approvedAt ? 'Approved by the committee' : 'Awaiting committee approval',
       detail: approvedAt ? null : confirmationsMet ? (
         <>
           Bitcoin is confirmed — now waiting on the validator committee to threshold-sign.

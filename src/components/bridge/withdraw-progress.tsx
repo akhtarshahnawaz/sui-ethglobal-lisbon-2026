@@ -17,12 +17,42 @@ import { BITCOIN_NETWORK, btcAddressUrl, btcTxUrl, suiTxUrl } from '@/lib/config
 
 const ORDER = ['Requested', 'Approved', 'Processing', 'Signed', 'Confirmed'] as const;
 
-const STEP_COPY: Record<(typeof ORDER)[number], { title: string; detail: string }> = {
-  Requested: { title: 'Withdrawal requested', detail: 'hBTC burned, request queued.' },
-  Approved: { title: 'Approved by the committee', detail: 'Validators agreed to the payout.' },
-  Processing: { title: 'Building the Bitcoin transaction', detail: 'Selecting UTXOs and fees.' },
-  Signed: { title: 'Threshold-signed', detail: 'MPC signature complete, broadcasting.' },
-  Confirmed: { title: 'Bitcoin sent', detail: 'The payout transaction is on-chain.' },
+/**
+ * Titles carry tense, so a step reads correctly whether it is running or done.
+ *
+ * A gerund next to a tick ("Building the Bitcoin transaction" ✓) reads as still
+ * running — people parse the words before the icon. The deposit timeline had
+ * the same fault and it made a healthy deposit look stuck.
+ */
+const STEP_COPY: Record<
+  (typeof ORDER)[number],
+  { active: string; done: string; detail: string }
+> = {
+  Requested: {
+    active: 'Requesting withdrawal',
+    done: 'Withdrawal requested',
+    detail: 'hBTC burned, request queued.',
+  },
+  Approved: {
+    active: 'Awaiting committee approval',
+    done: 'Approved by the committee',
+    detail: 'Validators agreed to the payout.',
+  },
+  Processing: {
+    active: 'Building the Bitcoin transaction',
+    done: 'Bitcoin transaction built',
+    detail: 'Selecting UTXOs and fees.',
+  },
+  Signed: {
+    active: 'Threshold-signing',
+    done: 'Threshold-signed',
+    detail: 'MPC signature complete, broadcasting.',
+  },
+  Confirmed: {
+    active: 'Broadcasting to Bitcoin',
+    done: 'Bitcoin sent',
+    detail: 'The payout transaction is on-chain.',
+  },
 };
 
 export function WithdrawProgress({ digest }: { digest: string }) {
@@ -88,7 +118,12 @@ export function WithdrawProgress({ digest }: { digest: string }) {
 
     return {
       key: status,
-      title: cancelled && index === 0 ? 'Withdrawal cancelled' : STEP_COPY[status].title,
+      title:
+        cancelled && index === 0
+          ? 'Withdrawal cancelled'
+          : state === 'done'
+            ? STEP_COPY[status].done
+            : STEP_COPY[status].active,
       detail:
         cancelled && index === 0
           ? 'Your hBTC was returned in full.'
