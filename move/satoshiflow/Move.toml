@@ -1,0 +1,11 @@
+[package]
+name = "satoshiflow"
+edition = "2024.beta"
+license = "MIT"
+
+# Sui and MoveStdlib are resolved implicitly by the toolchain against the
+# network being published to. Pinning them to a git rev here buys nothing and
+# costs a multi-hundred-megabyte clone on every clean build.
+
+[addresses]
+satoshiflow = "0x0"
