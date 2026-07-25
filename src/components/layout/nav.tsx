@@ -11,6 +11,7 @@ import { useHbtcBalance } from '@/hooks/use-hashi';
 
 const LINKS = [
   { href: '/', label: 'Bridge' },
+  { href: '/earn', label: 'Earn' },
   { href: '/portfolio', label: 'Portfolio' },
 ] as const;
 
