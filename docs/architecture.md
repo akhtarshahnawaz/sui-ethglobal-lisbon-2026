@@ -59,6 +59,14 @@ truth for effects and events — which matters because we parse events out of th
 >
 > **Never read chain state through dapp-kit.** Every read goes through `suiClient` (gRPC).
 > dapp-kit is for wallet connection and signing only.
+>
+> **This includes building a transaction.** A `Transaction` is not inert — serializing it runs
+> resolution plugins that hit the network. `requestWithdrawal` uses `tx.balance()`, which looks
+> up the sender's hBTC to source a `Balance<BTC>`; handing dapp-kit an unserialized
+> `Transaction` sent that lookup to JSON-RPC and threw `Unexpected status code: 404` at the
+> moment of signing. `useExecuteTransaction` therefore sets the sender, calls
+> `toJSON({ client: suiClient })`, and passes the resulting **string** to the wallet, so nothing
+> is left to resolve. Deposits never tripped this — they are pure Move calls with no coin input.
 
 ## Layout
 
@@ -102,6 +110,15 @@ recorded **directly against their address** rather than held as discrete `Coin<T
 Consequence: `view.balance(...).coinObjectCount` is legitimately **0** for a holder with a
 non-zero hBTC balance. Reporting that count on its own reads as a bug, so the portfolio shows
 *how* the balance is held instead of asserting an object count that will usually be zero.
+
+It also shapes the withdrawal transaction. `tx.balance()` resolves to
+`0x2::balance::redeem_funds` — drawing from the address balance — rather than merging coin
+objects, which is the only thing that could work when there are none. The resolved PTB is:
+
+```
+0x2::balance::redeem_funds            → Balance<BTC> out of the address balance
+hashi::withdraw::request_withdrawal   → burns it, queues the payout
+```
 
 ### Money
 
