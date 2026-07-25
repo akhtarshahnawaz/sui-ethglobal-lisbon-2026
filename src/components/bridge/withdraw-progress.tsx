@@ -8,8 +8,8 @@ import { Amount } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
 import { AddressChip, Card, CardHeader, StatusPill } from '@/components/ui/primitives';
 import { ErrorNotice } from '@/components/ui/error-notice';
-import { Countdown, Lifecycle, type Step } from './lifecycle';
-import { useHashiConfig, useWithdrawalStatus } from '@/hooks/use-hashi';
+import { Countdown, Elapsed, Lifecycle, type Step } from './lifecycle';
+import { useHashiConfig, useTransactionHistory, useWithdrawalStatus } from '@/hooks/use-hashi';
 import { suiClient } from '@/lib/sui/client';
 import { useExecuteTransaction } from '@/lib/sui/execute';
 import { normaliseError, type NormalisedError } from '@/lib/errors';
@@ -60,13 +60,26 @@ export function WithdrawProgress({ digest }: { digest: string }) {
   const queryClient = useQueryClient();
   const { data: config } = useHashiConfig();
   const { data: info, isLoading } = useWithdrawalStatus(digest);
+  const { data: history } = useTransactionHistory();
   const { execute } = useExecuteTransaction();
 
   const [cancelling, setCancelling] = useState(false);
   const [failure, setFailure] = useState<NormalisedError | null>(null);
 
   const cancelled = info?.status === 'cancelled';
-  const currentIndex = info && !cancelled ? ORDER.indexOf(info.status as (typeof ORDER)[number]) : -1;
+
+  /**
+   * Hashi's status names the milestone **reached**, not the work in flight:
+   * `Approved` means approval is finished and the next stage is what is running.
+   *
+   * Treating it as the in-flight stage put the spinner one step behind for the
+   * whole lifecycle — a withdrawal whose committee had demonstrably approved
+   * still read "Awaiting committee approval", which is exactly the state that
+   * makes working software look broken.
+   */
+  const reachedIndex =
+    info && !cancelled ? ORDER.indexOf(info.status as (typeof ORDER)[number]) : -1;
+  const activeIndex = info?.status === 'Confirmed' ? -1 : reachedIndex + 1;
 
   const requestedAtMs = info?.timestampMs ? Number(info.timestampMs) : null;
   const cooldownMs = config ? Number(config.withdrawalCancellationCooldownMs) : null;
@@ -93,27 +106,48 @@ export function WithdrawProgress({ digest }: { digest: string }) {
           ? 'The cancellation cooldown has not elapsed yet.'
           : null;
 
+  /**
+   * Destination address.
+   *
+   * `withdrawalStatus` declares a `bitcoinAddress` field but returns it **empty**
+   * (`Uint8Array(0)`), while `transactionHistory` returns the real witness
+   * program for the same withdrawal. So the card silently showed no destination
+   * — on a withdrawal screen, the one value you most want to check before
+   * trusting it. Falls back to history, which is the field that is populated.
+   */
+  const historyItem = history?.find(
+    (item) => item.kind === 'withdrawal' && item.suiTxDigest === digest,
+  );
+  const addressBytes =
+    info?.bitcoinAddress && info.bitcoinAddress.length > 0
+      ? info.bitcoinAddress
+      : historyItem?.kind === 'withdrawal'
+        ? historyItem.bitcoinAddress
+        : undefined;
+
   let destination: string | null = null;
-  if (info?.bitcoinAddress) {
+  if (addressBytes && addressBytes.length > 0) {
     try {
-      // History and status return the witness program, not the text address.
-      destination = witnessProgramToAddress(info.bitcoinAddress, BITCOIN_NETWORK);
+      // Both surfaces return the witness program, not the text address.
+      destination = witnessProgramToAddress(addressBytes, BITCOIN_NETWORK);
     } catch {
       destination = null;
     }
   }
+
+  // Same fallback for the payout txid — whichever surface publishes it first.
+  const btcTxid =
+    info?.btcTxid ?? (historyItem?.kind === 'withdrawal' ? historyItem.btcTxid : null);
 
   const steps: Step[] = ORDER.map((status, index): Step => {
     const state: Step['state'] = cancelled
       ? index === 0
         ? 'failed'
         : 'pending'
-      : index < currentIndex
+      : index <= reachedIndex
         ? 'done'
-        : index === currentIndex
-          ? info?.status === 'Confirmed'
-            ? 'done'
-            : 'active'
+        : index === activeIndex
+          ? 'active'
           : 'pending';
 
     return {
@@ -127,7 +161,7 @@ export function WithdrawProgress({ digest }: { digest: string }) {
       detail:
         cancelled && index === 0
           ? 'Your hBTC was returned in full.'
-          : index === currentIndex || index < currentIndex
+          : index <= reachedIndex || index === activeIndex
             ? STEP_COPY[status].detail
             : null,
       state,
@@ -158,7 +192,20 @@ export function WithdrawProgress({ digest }: { digest: string }) {
   return (
     <Card>
       <CardHeader
-        title="Withdrawal in progress"
+        title={
+          cancelled
+            ? 'Withdrawal cancelled'
+            : info?.status === 'Confirmed'
+              ? 'Withdrawal complete'
+              : 'Withdrawal in progress'
+        }
+        description={
+          requestedAtMs && info?.status !== 'Confirmed' && !cancelled ? (
+            <>
+              Requested <Elapsed since={requestedAtMs} /> ago
+            </>
+          ) : undefined
+        }
         action={
           cancelled ? (
             <StatusPill tone="neutral">Cancelled</StatusPill>
@@ -200,12 +247,12 @@ export function WithdrawProgress({ digest }: { digest: string }) {
           <Lifecycle steps={steps} />
         )}
 
-        {info?.btcTxid && (
+        {btcTxid && (
           <div className="border-line-subtle mt-4 border-t pt-4">
             <p className="text-fg-muted mb-1.5 text-[12px]">Bitcoin payout transaction</p>
             <AddressChip
-              value={info.btcTxid}
-              href={btcTxUrl(info.btcTxid)}
+              value={btcTxid}
+              href={btcTxUrl(btcTxid)}
               tone="btc"
               lead={12}
               tail={8}
