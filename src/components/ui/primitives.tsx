@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { Check, Copy, ExternalLink, Info } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { truncateMiddle } from '@/lib/format';
@@ -161,10 +161,24 @@ export function StatusPill({
 /* ── Info tooltip ─────────────────────────────────────────────────────── */
 
 export function InfoHint({ children }: { children: string }) {
+  /**
+   * A real button, not a tabIndex'd icon. Screen readers announce it, keyboard
+   * users can reach it, and the description is wired through aria-describedby
+   * rather than relying on a hover state nobody without a mouse can trigger.
+   */
+  const id = useId();
   return (
     <span className="group relative inline-flex align-middle">
-      <Info className="text-fg-subtle hover:text-fg-muted size-3.5 cursor-help" tabIndex={0} />
+      <button
+        type="button"
+        aria-label="More information"
+        aria-describedby={id}
+        className="text-fg-subtle hover:text-fg-muted inline-flex cursor-help items-center rounded"
+      >
+        <Info className="size-3.5" />
+      </button>
       <span
+        id={id}
         role="tooltip"
         className="border-line bg-surface-2 text-fg-muted pointer-events-none absolute bottom-full left-1/2 z-50 mb-1.5 w-56 -translate-x-1/2 rounded-md border p-2 text-[12px] leading-4 opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
       >
