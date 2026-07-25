@@ -3,8 +3,9 @@
 import { useState } from 'react';
 import { useCurrentAccount } from '@mysten/dapp-kit';
 import { useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Radar } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Radar } from 'lucide-react';
 import { Amount } from '@/components/ui/amount';
+import { cn } from '@/lib/cn';
 import { Button } from '@/components/ui/button';
 import {
   AddressChip,
@@ -67,16 +68,87 @@ export function DetectedDeposits({ onSubmitted }: { onSubmitted: (digest: string
     );
   }
 
+  /**
+   * Bridged deposits are collapsed away by default.
+   *
+   * Hashi's committee takes custody of the deposit UTXO but does not spend it
+   * until it funds someone's withdrawal, so on Bitcoin it stays unspent — and
+   * this list, which is built from the address's unspent outputs, would show
+   * every deposit you have ever made, forever. That turns a to-do list into an
+   * archive. Portfolio already keeps the permanent record, so they collapse
+   * behind a count rather than disappearing.
+   */
+  const outstanding = groups.filter((g) => !g.alreadyUsed);
+  const bridged = groups.filter((g) => g.alreadyUsed);
+
   return (
-    <div className="divide-line-subtle divide-y">
-      {groups.map((group) => (
-        <DepositRow
-          key={group.txid}
-          group={group}
-          recordedDigest={recorded.get(group.txid) ?? null}
-          onSubmitted={onSubmitted}
+    <>
+      {outstanding.length > 0 ? (
+        <div className="divide-line-subtle divide-y">
+          {outstanding.map((group) => (
+            <DepositRow
+              key={group.txid}
+              group={group}
+              recordedDigest={recorded.get(group.txid) ?? null}
+              onSubmitted={onSubmitted}
+            />
+          ))}
+        </div>
+      ) : (
+        <EmptyState
+          icon={<Radar className="size-4" />}
+          title="Nothing waiting to be recorded"
+          description="Send signet BTC to the address above and it will appear here within about 20 seconds, before it even confirms."
         />
-      ))}
+      )}
+
+      {bridged.length > 0 && (
+        <BridgedSummary groups={bridged} onSubmitted={onSubmitted} recorded={recorded} />
+      )}
+    </>
+  );
+}
+
+/** Collapsed list of deposits already taken into the protocol's UTXO pool. */
+function BridgedSummary({
+  groups,
+  recorded,
+  onSubmitted,
+}: {
+  groups: DepositGroup[];
+  recorded: Map<string, string>;
+  onSubmitted: (digest: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const total = groups.reduce((sum, g) => sum + g.totalSats, 0n);
+
+  return (
+    <div className="border-line-subtle border-t">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="text-fg-muted hover:text-fg hover:bg-hover/40 flex w-full items-center gap-2 px-5 py-3 text-left text-[12px] transition-colors"
+      >
+        <ChevronDown className={cn('size-3.5 transition-transform', open && 'rotate-180')} />
+        <span>
+          {groups.length} previously bridged ·{' '}
+          <Amount sats={total} unit="BTC" size="sm" className="text-inherit" />
+        </span>
+      </button>
+
+      {open && (
+        <div className="divide-line-subtle border-line-subtle divide-y border-t">
+          {groups.map((group) => (
+            <DepositRow
+              key={group.txid}
+              group={group}
+              recordedDigest={recorded.get(group.txid) ?? null}
+              onSubmitted={onSubmitted}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

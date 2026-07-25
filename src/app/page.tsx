@@ -17,8 +17,17 @@ import { useTransactionHistory } from '@/hooks/use-hashi';
 
 type Direction = 'deposit' | 'withdraw';
 
-/** Only resurface an operation from chain history if it is recent enough to care about. */
+/** Ignore anything older than this outright — it belongs in Portfolio, not here. */
 const RESUME_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * How long a finished operation lingers on the bridge page.
+ *
+ * Long enough to see the outcome after stepping away, short enough that the
+ * page stays a workspace rather than an archive. Portfolio keeps history
+ * permanently, so nothing is lost when a card ages out.
+ */
+const COMPLETED_GRACE_MS = 60 * 60 * 1000;
 
 export default function BridgePage() {
   const account = useCurrentAccount();
@@ -44,24 +53,58 @@ export default function BridgePage() {
     setCachedWithdrawal(tracked.find((e) => e.kind === 'withdrawal')?.suiDigest ?? null);
   }, [account]);
 
-  /** Most recent operation of each kind, from chain. Survives cleared storage. */
+  /**
+   * Every operation worth showing, from chain. Plural on purpose.
+   *
+   * Nothing stops you recording two Bitcoin transactions minutes apart, and an
+   * earlier version tracked only the newest — the first silently vanished from
+   * the page while still in flight, leaving no way to follow it.
+   *
+   * An operation stays listed while it is unfinished, then for COMPLETED_GRACE_MS
+   * after it lands so the outcome is visible.
+   */
   const fromChain = useMemo(() => {
-    const recent = (ms: bigint) => Date.now() - Number(ms) < RESUME_WINDOW_MS;
-    const items = history ?? [];
-    return {
-      deposit: items.find((i) => i.kind === 'deposit' && recent(i.timestampMs))?.suiTxDigest ?? null,
-      withdrawal:
-        items.find((i) => i.kind === 'withdrawal' && recent(i.timestampMs))?.suiTxDigest ?? null,
-    };
+    const now = Date.now();
+    const withinWindow = (ms: bigint) => now - Number(ms) < RESUME_WINDOW_MS;
+
+    const deposits: string[] = [];
+    const withdrawals: string[] = [];
+
+    for (const item of history ?? []) {
+      if (!withinWindow(item.timestampMs)) continue;
+
+      if (item.kind === 'deposit') {
+        const mintedAt = item.confirmableAtMs ? Number(item.confirmableAtMs) : null;
+        const settled = item.approved && mintedAt !== null && now >= mintedAt;
+        if (!settled || now - mintedAt! < COMPLETED_GRACE_MS) deposits.push(item.suiTxDigest);
+      } else {
+        const settled = item.status === 'Confirmed';
+        if (!settled || now - Number(item.timestampMs) < COMPLETED_GRACE_MS) {
+          withdrawals.push(item.suiTxDigest);
+        }
+      }
+    }
+
+    return { deposits, withdrawals };
   }, [history]);
 
-  // This session's action wins, then chain (authoritative), then local cache.
-  const activeDeposit = submittedDeposit ?? fromChain.deposit ?? cachedDeposit;
-  const activeWithdrawal = submittedWithdrawal ?? fromChain.withdrawal ?? cachedWithdrawal;
+  /**
+   * Merge in this session's submissions and the local cache, newest first.
+   * Chain is authoritative; the extras only cover the seconds before the
+   * indexer catches up. De-duplicated by digest.
+   */
+  const activeDeposits = useMemo(
+    () => dedupe([submittedDeposit, ...fromChain.deposits, cachedDeposit]),
+    [submittedDeposit, fromChain.deposits, cachedDeposit],
+  );
+  const activeWithdrawals = useMemo(
+    () => dedupe([submittedWithdrawal, ...fromChain.withdrawals, cachedWithdrawal]),
+    [submittedWithdrawal, fromChain.withdrawals, cachedWithdrawal],
+  );
 
   useEffect(() => {
-    if (activeWithdrawal && !activeDeposit) setDirection('withdraw');
-  }, [activeWithdrawal, activeDeposit]);
+    if (activeWithdrawals.length > 0 && activeDeposits.length === 0) setDirection('withdraw');
+  }, [activeWithdrawals.length, activeDeposits.length]);
 
   return (
     <div className="py-8">
@@ -122,12 +165,12 @@ export default function BridgePage() {
 
           {account && direction === 'withdraw' && <WithdrawForm onSubmitted={setSubmittedWithdrawal} />}
 
-          {account && direction === 'deposit' && activeDeposit && (
-            <DepositProgress digest={activeDeposit} />
-          )}
-          {account && direction === 'withdraw' && activeWithdrawal && (
-            <WithdrawProgress digest={activeWithdrawal} />
-          )}
+          {account &&
+            direction === 'deposit' &&
+            activeDeposits.map((digest) => <DepositProgress key={digest} digest={digest} />)}
+          {account &&
+            direction === 'withdraw' &&
+            activeWithdrawals.map((digest) => <WithdrawProgress key={digest} digest={digest} />)}
         </div>
 
         <aside className="space-y-5">
@@ -138,6 +181,11 @@ export default function BridgePage() {
       </div>
     </div>
   );
+}
+
+/** Drop nulls and duplicates, preserving order. */
+function dedupe(values: (string | null)[]): string[] {
+  return [...new Set(values.filter((v): v is string => v !== null))];
 }
 
 function HowItWorks({ direction }: { direction: Direction }) {
