@@ -6,8 +6,42 @@
  * repo that touches a private key, and it only ever reads one from the
  * environment. Nothing here writes a key anywhere, and no script prints one.
  */
+import { readFileSync } from 'node:fs';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
+
+/**
+ * Load `.env.local` into the environment.
+ *
+ * Next.js does this for the app, but these scripts are plain Node and do not
+ * get it for free — so every script after `publish.mjs` reads the ids it needs
+ * from an environment that nothing had populated, and fails on the first
+ * `requireEnv` with a message that blames the operator for a file they had
+ * already filled in correctly.
+ *
+ * Anything already exported wins, so a one-off override on the command line
+ * still works.
+ */
+function loadEnvLocal(path = '.env.local') {
+  let contents;
+  try {
+    contents = readFileSync(path, 'utf8');
+  } catch {
+    return;
+  }
+
+  for (const line of contents.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const separator = trimmed.indexOf('=');
+    if (separator === -1) continue;
+    const key = trimmed.slice(0, separator).trim();
+    const value = trimmed.slice(separator + 1).trim().replace(/^["']|["']$/g, '');
+    if (key && process.env[key] === undefined) process.env[key] = value;
+  }
+}
+
+loadEnvLocal();
 
 export const NETWORK = process.env.SUI_NETWORK ?? 'testnet';
 export const FULLNODE = process.env.SUI_FULLNODE_URL ?? 'https://fullnode.testnet.sui.io:443';
