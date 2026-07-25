@@ -109,8 +109,8 @@ function Row({ item }: { item: TransactionHistoryItem }) {
     }
   }
 
-  const btcTxid = isDeposit ? item.btcTxid : item.btcTxid;
-  const cleanTxid = btcTxid ? btcTxid.replace(/^0x/, '') : null;
+  // Deposits always carry a txid; withdrawals only once the payout is broadcast.
+  const cleanTxid = item.btcTxid ? item.btcTxid.replace(/^0x/, '') : null;
 
   return (
     <tr className="border-line-subtle hover:bg-hover/50 border-b transition-colors last:border-b-0">

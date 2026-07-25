@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Circle, CircleAlert, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { formatDuration, formatTimestamp } from '@/lib/format';
@@ -125,6 +125,17 @@ function StepIcon({ state }: { state: StepState }) {
 export function Countdown({ toMs, onElapsed }: { toMs: number; onElapsed?: () => void }) {
   const [remaining, setRemaining] = useState(() => toMs - Date.now());
 
+  /**
+   * Held in a ref rather than a dependency. Callers pass an inline arrow, so a
+   * new reference arrives on every render — and since this component re-renders
+   * once a second, putting it in the dep array would tear down and rebuild the
+   * interval on every tick.
+   */
+  const onElapsedRef = useRef(onElapsed);
+  useEffect(() => {
+    onElapsedRef.current = onElapsed;
+  }, [onElapsed]);
+
   useEffect(() => {
     setRemaining(toMs - Date.now());
     const id = setInterval(() => {
@@ -132,11 +143,11 @@ export function Countdown({ toMs, onElapsed }: { toMs: number; onElapsed?: () =>
       setRemaining(next);
       if (next <= 0) {
         clearInterval(id);
-        onElapsed?.();
+        onElapsedRef.current?.();
       }
     }, 1000);
     return () => clearInterval(id);
-  }, [toMs, onElapsed]);
+  }, [toMs]);
 
   if (remaining <= 0) return <span className="tnum">any moment now</span>;
   return <span className="tnum">{formatDuration(remaining)}</span>;
