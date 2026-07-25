@@ -1,0 +1,127 @@
+/**
+ * Shared plumbing for the SatoshiFlow operator scripts.
+ *
+ * These scripts sign transactions, which the web app never does — the app
+ * hands unsigned transactions to a wallet. So this is the one place in the
+ * repo that touches a private key, and it only ever reads one from the
+ * environment. Nothing here writes a key anywhere, and no script prints one.
+ */
+import { SuiGrpcClient } from '@mysten/sui/grpc';
+import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
+
+export const NETWORK = process.env.SUI_NETWORK ?? 'testnet';
+export const FULLNODE = process.env.SUI_FULLNODE_URL ?? 'https://fullnode.testnet.sui.io:443';
+
+export function makeClient(extension) {
+  const client = new SuiGrpcClient({ network: NETWORK, baseUrl: FULLNODE });
+  return extension ? client.$extend(extension) : client;
+}
+
+/**
+ * The operator keypair.
+ *
+ * `SUI_SECRET_KEY` is the bech32 form the Sui CLI exports (`suiprivkey1…`),
+ * which is what `sui keytool export` prints. Fail loudly and early rather than
+ * halfway through a publish.
+ */
+export function makeKeypair(envVar = 'SUI_SECRET_KEY') {
+  const secret = process.env[envVar];
+  if (!secret) {
+    console.error(
+      `Missing ${envVar}.\n` +
+        `  Export one with:  sui keytool export --key-identity <address>\n` +
+        `  Then:             export ${envVar}=suiprivkey1…\n`,
+    );
+    process.exit(1);
+  }
+  return Ed25519Keypair.fromSecretKey(secret);
+}
+
+/**
+ * Sign, execute, and fail loudly.
+ *
+ * Returns the digest plus a `created` helper, because almost every script here
+ * needs to find "the object of type X this transaction made" and doing it by
+ * hand each time is how an id ends up in the wrong environment variable.
+ */
+export async function send(client, transaction, signer, label = 'transaction') {
+  transaction.setSenderIfNotSet(signer.toSuiAddress());
+
+  const result = await client.core.signAndExecuteTransaction({
+    transaction,
+    signer,
+    include: { effects: true, events: true, objectTypes: true },
+  });
+
+  const status = result.transaction?.effects?.status;
+  if (status && status.success === false) {
+    console.error(`✗ ${label} failed: ${JSON.stringify(status)}`);
+    process.exit(1);
+  }
+
+  const digest = result.transaction?.digest ?? result.digest;
+  console.log(`  ✓ ${label}  ${digest}`);
+
+  const types = result.transaction?.objectTypes ?? {};
+  const changed = result.transaction?.effects?.changedObjects ?? [];
+
+  return {
+    digest,
+    result,
+    /** Every object this transaction created whose type contains `needle`. */
+    created(needle) {
+      return changed
+        .filter((object) => object.idOperation === 'Created')
+        .map((object) => ({ objectId: object.objectId, type: types[object.objectId] ?? '' }))
+        .filter((object) => object.type.includes(needle));
+    },
+    /** The single created object matching `needle`, or exit with a clear error. */
+    createdOne(needle) {
+      const matches = this.created(needle);
+      if (matches.length !== 1) {
+        console.error(
+          `✗ expected exactly one created object matching "${needle}", found ${matches.length}.\n` +
+            `  Inspect ${digest} on the explorer and set the id by hand.`,
+        );
+        process.exit(1);
+      }
+      return matches[0].objectId;
+    },
+  };
+}
+
+/** `--flag value` and `--flag=value`, without pulling in a CLI library. */
+export function arg(name, fallback = undefined) {
+  const argv = process.argv.slice(2);
+  const exact = argv.indexOf(`--${name}`);
+  if (exact !== -1 && argv[exact + 1] !== undefined) return argv[exact + 1];
+  const inline = argv.find((entry) => entry.startsWith(`--${name}=`));
+  if (inline) return inline.slice(name.length + 3);
+  return fallback;
+}
+
+export function requireEnv(name) {
+  const value = process.env[name];
+  if (!value) {
+    console.error(`Missing ${name}. Set it in .env.local (or export it) and re-run.`);
+    process.exit(1);
+  }
+  return value;
+}
+
+/** Dollars to the 2-dp fixed point the contract stores. */
+export function usdToFixed(dollars) {
+  return BigInt(Math.round(Number(dollars) * 100));
+}
+
+export function formatUsd(fixed) {
+  const value = Number(fixed) / 100;
+  return `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** A block of `KEY=value` lines, ready to paste into `.env.local`. */
+export function printEnv(entries) {
+  console.log('\n─── paste into .env.local ───────────────────────────────────');
+  for (const [key, value] of Object.entries(entries)) console.log(`${key}=${value}`);
+  console.log('─────────────────────────────────────────────────────────────\n');
+}
