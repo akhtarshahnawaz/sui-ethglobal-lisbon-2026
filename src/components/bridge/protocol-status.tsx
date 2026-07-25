@@ -138,7 +138,7 @@ function GuardianCapacity() {
 
       {data && (
         <>
-          <div className="bg-inset h-1.5 w-full overflow-hidden rounded-full">
+          <div className="bg-well h-1.5 w-full overflow-hidden rounded-full">
             <div
               className="bg-accent h-full rounded-full transition-[width] duration-500"
               style={{ width: `${Math.min(100, Math.max(0, data.bucketFillPercent))}%` }}

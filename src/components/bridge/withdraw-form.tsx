@@ -135,7 +135,7 @@ export function WithdrawForm({ onSubmitted }: { onSubmitted: (digest: string) =>
             </button>
           </div>
           <div
-            className={`border-line bg-inset flex items-center rounded-md border px-3 focus-within:border-[--color-accent] ${
+            className={`border-line bg-well flex items-center rounded-md border px-3 focus-within:border-[--color-accent] ${
               amountError ? 'border-[--color-negative]' : ''
             }`}
           >
@@ -167,7 +167,7 @@ export function WithdrawForm({ onSubmitted }: { onSubmitted: (digest: string) =>
             Destination Bitcoin address
           </label>
           <div
-            className={`border-line bg-inset flex items-center rounded-md border px-3 focus-within:border-[--color-accent] ${
+            className={`border-line bg-well flex items-center rounded-md border px-3 focus-within:border-[--color-accent] ${
               addressError ? 'border-[--color-negative]' : ''
             }`}
           >

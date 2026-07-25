@@ -76,7 +76,7 @@ export function DepositAddress() {
             </div>
           </div>
 
-          <div className="border-line bg-inset flex items-center gap-2 rounded-md border px-3 py-2">
+          <div className="border-line bg-well flex items-center gap-2 rounded-md border px-3 py-2">
             <code className="tnum text-fg min-w-0 flex-1 text-[12px] leading-4 break-all">
               {address}
             </code>

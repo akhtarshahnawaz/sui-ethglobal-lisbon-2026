@@ -61,7 +61,7 @@ export function ErrorNotice({
               </button>
               {showRaw && (
                 <div className="mt-1.5">
-                  <pre className="bg-inset text-fg-subtle max-h-32 overflow-auto rounded p-2 text-[11px] leading-4 whitespace-pre-wrap">
+                  <pre className="bg-well text-fg-subtle max-h-32 overflow-auto rounded p-2 text-[11px] leading-4 whitespace-pre-wrap">
                     {error.raw}
                   </pre>
                   <button

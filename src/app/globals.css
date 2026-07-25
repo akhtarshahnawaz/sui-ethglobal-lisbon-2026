@@ -15,12 +15,20 @@
         exactly the confusion a bridge UI has to design away.
    ========================================================================= */
 
+/* NAMING RULE — read before adding a token.
+   Tailwind v4 generates colour utilities from every --color-<name> here, and a
+   generated utility SHADOWS a core one of the same name. `--color-base` cost us
+   an afternoon: it produced a `text-base` colour that overrode the built-in
+   font-size class, rendering every card title in the page background colour.
+   Avoid any <name> that collides with a core utility suffix — base, inset,
+   current, transparent, none, full, auto. Hence `canvas` and `well` below. */
+
 @theme {
   /* Surfaces */
   --color-canvas: #0a0c10;
   --color-surface: #12151c;
   --color-surface-2: #181c25;
-  --color-inset: #0d1016;
+  --color-well: #0d1016;
   --color-hover: #1e232e;
 
   /* Borders */
