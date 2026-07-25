@@ -300,7 +300,9 @@ field is how a demo dies.
 sui client faucet
 
 # 1. Publish, and stand up the vault and the price feed.
-export SUI_SECRET_KEY=suiprivkey1...
+#    read -rs keeps the key off the screen and out of shell history. Any of
+#    suiprivkey1…, 32-byte hex, a base64 sui.keystore entry, or a mnemonic.
+read -rs SUI_SECRET_KEY && export SUI_SECRET_KEY
 node scripts/publish.mjs --sui-path /path/to/sui
 #    → paste the three NEXT_PUBLIC_ ids and the two caps into .env.local
 

@@ -54,21 +54,91 @@ export function makeClient(extension) {
 /**
  * The operator keypair.
  *
- * `SUI_SECRET_KEY` is the bech32 form the Sui CLI exports (`suiprivkey1…`),
- * which is what `sui keytool export` prints. Fail loudly and early rather than
- * halfway through a publish.
+ * The Sui tooling hands out a private key in four different shapes depending on
+ * where you got it, and only one of them is the bech32 `suiprivkey1…` that
+ * `Ed25519Keypair.fromSecretKey` accepts:
+ *
+ *   - `suiprivkey1…`   `sui keytool export` — the documented form
+ *   - base64, 33 bytes  `~/.sui/sui_config/sui.keystore` — flag byte + 32 key bytes
+ *   - hex, 32 bytes     what most other chains' tooling would give you
+ *   - a mnemonic        what `sui client new-address` prints when it makes the key
+ *
+ * Handing any of the other three straight to the SDK fails inside bech32 with a
+ * message about string case that says nothing about keys, so normalise here and
+ * name the actual problem otherwise.
+ *
+ * Nothing in this function prints, logs, or stores the key material — errors
+ * describe the *shape* of what was passed and never its contents.
  */
 export function makeKeypair(envVar = 'SUI_SECRET_KEY') {
-  const secret = process.env[envVar];
-  if (!secret) {
+  const raw = process.env[envVar];
+  if (!raw) {
     console.error(
       `Missing ${envVar}.\n` +
         `  Export one with:  sui keytool export --key-identity <address>\n` +
-        `  Then:             export ${envVar}=suiprivkey1…\n`,
+        `  Then:             read -rs ${envVar} && export ${envVar}\n`,
     );
     process.exit(1);
   }
-  return Ed25519Keypair.fromSecretKey(secret);
+
+  // A key pasted through a shell or copied out of a file picks up quotes and
+  // stray whitespace; none of that is ever part of the key.
+  const secret = raw.trim().replace(/^["']|["']$/g, '');
+
+  if (secret.startsWith('suiprivkey1')) return Ed25519Keypair.fromSecretKey(secret);
+
+  const hex = secret.startsWith('0x') ? secret.slice(2) : secret;
+  if (/^[0-9a-fA-F]{64}$/.test(hex)) {
+    return Ed25519Keypair.fromSecretKey(Uint8Array.from(Buffer.from(hex, 'hex')));
+  }
+
+  if (/\s/.test(secret)) {
+    const words = secret.split(/\s+/);
+    if (words.length === 12 || words.length === 24) {
+      try {
+        return Ed25519Keypair.deriveKeypair(secret);
+      } catch (error) {
+        console.error(
+          `✗ ${envVar} looks like a ${words.length}-word mnemonic but could not be derived.\n` +
+            `  ${error.message}\n`,
+        );
+        process.exit(1);
+      }
+    }
+  }
+
+  if (/^[A-Za-z0-9+/]+={0,2}$/.test(secret)) {
+    const bytes = Uint8Array.from(Buffer.from(secret, 'base64'));
+
+    // The keystore stores a scheme flag ahead of the key: 0x00 ed25519,
+    // 0x01 secp256k1, 0x02 secp256r1. The vault's operator must be ed25519,
+    // so say which key was handed over rather than failing on a signature later.
+    if (bytes.length === 33) {
+      if (bytes[0] !== 0x00) {
+        const scheme = { 1: 'secp256k1', 2: 'secp256r1' }[bytes[0]] ?? `flag 0x${bytes[0].toString(16)}`;
+        console.error(
+          `✗ ${envVar} is a ${scheme} key; these scripts sign with ed25519.\n` +
+            `  Make an ed25519 address:  sui client new-address ed25519\n`,
+        );
+        process.exit(1);
+      }
+      return Ed25519Keypair.fromSecretKey(bytes.slice(1));
+    }
+    if (bytes.length === 32) return Ed25519Keypair.fromSecretKey(bytes);
+
+    console.error(
+      `✗ ${envVar} decoded from base64 to ${bytes.length} bytes; expected 32, or 33 with a scheme flag.\n` +
+        `  If you copied it out of a file, check nothing was truncated.\n`,
+    );
+    process.exit(1);
+  }
+
+  console.error(
+    `✗ ${envVar} is not a private key in any form these scripts recognise.\n` +
+      `  Accepted:  suiprivkey1…  ·  32-byte hex  ·  base64 keystore entry  ·  12/24-word mnemonic\n` +
+      `  Got ${secret.length} characters. (Not printing them — it is a secret either way.)\n`,
+  );
+  process.exit(1);
 }
 
 /**
