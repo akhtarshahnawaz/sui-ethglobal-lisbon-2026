@@ -20,7 +20,7 @@ export function Nav() {
   const { data: balance, isLoading } = useHbtcBalance();
 
   return (
-    <header className="border-line-subtle bg-base/80 sticky top-0 z-40 border-b backdrop-blur-md">
+    <header className="border-line-subtle bg-canvas/80 sticky top-0 z-40 border-b backdrop-blur-md">
       <div className="mx-auto flex h-14 w-full max-w-[1280px] items-center gap-6 px-4 sm:px-6">
         <Link href="/" aria-label="SatoshiFlow home" className="flex shrink-0 items-center gap-2">
           <span

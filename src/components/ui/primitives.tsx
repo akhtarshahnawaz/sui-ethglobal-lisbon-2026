@@ -34,7 +34,7 @@ export function CardHeader({
   return (
     <div className="border-line-subtle flex items-start justify-between gap-4 border-b px-5 py-4">
       <div className="min-w-0">
-        <h2 className="text-base leading-6 font-semibold">{title}</h2>
+        <h2 className="text-[16px] leading-6 font-semibold">{title}</h2>
         {description && <p className="text-fg-muted mt-1 text-[13px] leading-5">{description}</p>}
       </div>
       {action}

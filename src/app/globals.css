@@ -17,7 +17,7 @@
 
 @theme {
   /* Surfaces */
-  --color-base: #0a0c10;
+  --color-canvas: #0a0c10;
   --color-surface: #12151c;
   --color-surface-2: #181c25;
   --color-inset: #0d1016;
@@ -73,7 +73,7 @@
   }
 
   body {
-    background-color: var(--color-base);
+    background-color: var(--color-canvas);
     color: var(--color-fg);
     font-family: var(--font-sans);
     font-size: 14px;
@@ -110,7 +110,7 @@
   ::-webkit-scrollbar-thumb {
     background: var(--color-line);
     border-radius: 999px;
-    border: 2px solid var(--color-base);
+    border: 2px solid var(--color-canvas);
   }
   ::-webkit-scrollbar-thumb:hover {
     background: var(--color-line-strong);
