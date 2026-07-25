@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useCurrentAccount, useSuiClientQuery } from '@mysten/dapp-kit';
+import { useCurrentAccount } from '@mysten/dapp-kit';
 import { suiClient } from '@/lib/sui/client';
 import { assertHashiDeployment } from '@/lib/config';
 import { getTracked } from '@/lib/tracked';
@@ -42,14 +42,61 @@ export function useHbtcBalance() {
   });
 }
 
-/** SUI gas balance, read through dapp-kit's client since it is not Hashi state. */
+/**
+ * SUI gas balance.
+ *
+ * Goes through our gRPC client, not dapp-kit's `useSuiClientQuery`. The testnet
+ * fullnode (sui-node 1.76.0) now answers **404 on JSON-RPC**, so dapp-kit's
+ * SuiJsonRpcClient cannot read anything — this query silently never resolved,
+ * which left the gas tile as a skeleton forever and meant the low-gas warning
+ * never once fired.
+ *
+ * This is the rule stated in docs/architecture.md — our client owns every read —
+ * which this one query had quietly broken.
+ */
 export function useSuiBalance() {
   const account = useCurrentAccount();
-  return useSuiClientQuery(
-    'getBalance',
-    { owner: account?.address ?? '' },
-    { enabled: Boolean(account?.address), refetchInterval: 15_000 },
-  );
+  return useQuery({
+    queryKey: ['sui', 'balance', account?.address],
+    enabled: Boolean(account?.address),
+    refetchInterval: visibleRefetch(15_000),
+    queryFn: async () => {
+      const result = await suiClient.core.getBalance({
+        owner: account!.address,
+        coinType: '0x2::sui::SUI',
+      });
+      return BigInt(result.balance.balance);
+    },
+  });
+}
+
+/**
+ * How an address holds a given coin: as discrete `Coin<T>` objects, as an
+ * address balance, or both.
+ *
+ * Worth surfacing rather than hiding. hBTC is registered through Sui's
+ * `coin_registry`, so it lands as an **address balance** and holders have zero
+ * coin objects — which looks like a bug if you report the object count on its
+ * own, and is a genuinely interesting property of newer Sui coins if you don't.
+ */
+export function useBalanceComposition(coinType: string) {
+  const account = useCurrentAccount();
+  return useQuery({
+    queryKey: ['sui', 'composition', account?.address, coinType],
+    enabled: Boolean(account?.address),
+    refetchInterval: visibleRefetch(15_000),
+    queryFn: async () => {
+      const { balance } = await suiClient.core.getBalance({
+        owner: account!.address,
+        coinType,
+      });
+      return {
+        total: BigInt(balance.balance),
+        inCoinObjects: BigInt(balance.coinBalance ?? 0n),
+        inAddressBalance: BigInt(balance.addressBalance ?? 0n),
+      };
+    },
+  });
 }
 
 /** The user's unique P2TR deposit address. Deterministic per Sui address. */

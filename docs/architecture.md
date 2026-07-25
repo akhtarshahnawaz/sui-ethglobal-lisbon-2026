@@ -42,6 +42,24 @@ useSignAndExecuteTransaction({
 dapp-kit gets the signature from the wallet; we submit it. One submission path, one source of
 truth for effects and events — which matters because we parse events out of the response.
 
+> ### JSON-RPC is gone on testnet
+>
+> As of `sui-node 1.76.0`, `https://fullnode.testnet.sui.io:443` returns **HTTP 404** for
+> JSON-RPC calls. Verify with:
+>
+> ```bash
+> curl -i -X POST https://fullnode.testnet.sui.io:443 \
+>   -H 'Content-Type: application/json' \
+>   -d '{"jsonrpc":"2.0","id":1,"method":"suix_getAllBalances","params":["0x1"]}'
+> ```
+>
+> That makes dapp-kit's `useSuiClientQuery` unusable — it resolves to nothing, forever, with no
+> error surfaced. A single SUI-balance query written that way spun a skeleton indefinitely and
+> silently disabled the low-gas warning for the entire app.
+>
+> **Never read chain state through dapp-kit.** Every read goes through `suiClient` (gRPC).
+> dapp-kit is for wallet connection and signing only.
+
 ## Layout
 
 ```
@@ -69,6 +87,21 @@ src/
 ```
 
 ## Conventions
+
+### hBTC is an address balance, not coin objects
+
+Hashi registers hBTC through Sui's `coin_registry::new_currency`, so a holder's balance is
+recorded **directly against their address** rather than held as discrete `Coin<T>` objects.
+`core.getBalance` makes the split visible:
+
+| Asset | `coinBalance` | `addressBalance` |
+|---|---|---|
+| SUI | full | 0 |
+| hBTC | 0 | full |
+
+Consequence: `view.balance(...).coinObjectCount` is legitimately **0** for a holder with a
+non-zero hBTC balance. Reporting that count on its own reads as a bug, so the portfolio shows
+*how* the balance is held instead of asserting an object count that will usually be zero.
 
 ### Money
 

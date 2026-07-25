@@ -7,14 +7,15 @@ import { Amount, SuiAmount } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, EmptyState, InfoHint, Skeleton } from '@/components/ui/primitives';
 import { HistoryTable } from '@/components/portfolio/history-table';
-import { useHbtcBalance, useSuiBalance } from '@/hooks/use-hashi';
-import { suiAddressUrl } from '@/lib/config';
+import { useBalanceComposition, useHbtcBalance, useSuiBalance } from '@/hooks/use-hashi';
+import { HBTC, suiAddressUrl } from '@/lib/config';
 import { AddressChip } from '@/components/ui/primitives';
 
 export default function PortfolioPage() {
   const account = useCurrentAccount();
   const { data: balance, isLoading } = useHbtcBalance();
-  const { data: sui } = useSuiBalance();
+  const { data: sui, isLoading: suiLoading } = useSuiBalance();
+  const { data: composition, isLoading: compositionLoading } = useBalanceComposition(HBTC.type);
 
   if (!account) {
     return (
@@ -62,16 +63,33 @@ export default function PortfolioPage() {
         <Card className="p-5">
           <div className="text-fg-muted mb-2 flex items-center gap-1.5 text-[13px]">
             <Layers className="size-3.5" />
-            Coin objects
+            Held as
             <InfoHint>
-              On Sui, a balance is held as one or more distinct coin objects rather than a single
-              ledger entry. Transactions merge and split them automatically.
+              hBTC is registered through Sui's coin registry, so it is held as a balance recorded
+              directly against your address rather than as separate Coin objects. Older Sui coins,
+              including SUI itself, are held as objects.
             </InfoHint>
           </div>
-          {isLoading ? (
-            <Skeleton className="h-10 w-16" />
+          {compositionLoading ? (
+            <Skeleton className="h-10 w-40" />
+          ) : composition ? (
+            <>
+              <span className="text-[20px] leading-10">
+                {composition.inCoinObjects > 0n && composition.inAddressBalance > 0n
+                  ? 'Objects + address'
+                  : composition.inCoinObjects > 0n
+                    ? 'Coin objects'
+                    : 'Address balance'}
+              </span>
+              {composition.inCoinObjects > 0n && (
+                <p className="text-fg-subtle mt-0.5 text-[12px]">
+                  {balance?.coinObjectCount ?? 0} coin object
+                  {(balance?.coinObjectCount ?? 0) === 1 ? '' : 's'}
+                </p>
+              )}
+            </>
           ) : (
-            <span className="tnum text-[32px] leading-10">{balance?.coinObjectCount ?? 0}</span>
+            <span className="text-fg-subtle text-[13px]">Unavailable</span>
           )}
         </Card>
 
@@ -80,10 +98,14 @@ export default function PortfolioPage() {
             <Wallet className="size-3.5" />
             SUI for gas
           </div>
-          {sui ? (
-            <SuiAmount mist={BigInt(sui.totalBalance)} size="xl" />
-          ) : (
+          {suiLoading ? (
             <Skeleton className="h-10 w-32" />
+          ) : sui !== undefined ? (
+            <SuiAmount mist={sui} size="xl" />
+          ) : (
+            // Never leave a skeleton spinning on a failed read — it is
+            // indistinguishable from a slow one and hides the actual problem.
+            <span className="text-fg-subtle text-[13px]">Could not read balance</span>
           )}
         </Card>
       </div>

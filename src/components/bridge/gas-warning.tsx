@@ -16,11 +16,9 @@ import { useSuiBalance } from '@/hooks/use-hashi';
 const LOW_GAS_THRESHOLD_MIST = 50_000_000n; // 0.05 SUI
 
 export function GasWarning() {
-  const { data, isLoading } = useSuiBalance();
-  if (isLoading || !data) return null;
-
-  const balance = BigInt(data.totalBalance);
-  if (balance >= LOW_GAS_THRESHOLD_MIST) return null;
+  const { data: balance } = useSuiBalance();
+  // Only assert on a real reading — absence of data is not evidence of low gas.
+  if (balance === undefined || balance >= LOW_GAS_THRESHOLD_MIST) return null;
 
   return (
     <div className="border-warning/25 bg-warning-muted rounded-lg border p-4">
