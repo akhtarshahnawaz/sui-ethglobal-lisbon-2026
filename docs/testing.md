@@ -25,27 +25,77 @@ Signs nothing, needs no key. Prints every governance parameter, derives a deposi
 checks it is deterministic, exercises both transaction builders, and reports guardian status.
 Run this first if anything seems wrong — it isolates SDK/network problems from app problems.
 
-## Prerequisites for manual testing
+## Quickstart (macOS)
 
-### 1. Sui testnet wallet
+Testing comes in tiers. Most of the app is reachable before you have any Bitcoin at all, so
+work outward rather than waiting on the slowest dependency.
 
-Any Sui wallet, set to **testnet**. Fund with gas from https://faucet.sui.io/. You need
-roughly 0.1 SUI to comfortably run through both flows.
+### Tier 0 — no setup
 
-### 2. Bitcoin signet wallet
+```bash
+pnpm dev     # http://localhost:3000
+```
 
-Hashi testnet settles on **Bitcoin signet** — not mainnet, not testnet3.
+Protocol status is live testnet data with no wallet connected. Layout, tooltips, responsive
+behaviour, and the degraded states are all testable here.
 
-- **Sparrow Wallet** in signet mode is the easiest option, or `bitcoind -signet`.
-- Fund from a public signet faucet (e.g. `signetfaucet.com`).
-- **Get this on day one.** Faucets are outside our control and go down. Target at least
-  0.05 signet BTC spread across 3+ separate UTXOs so multiple test deposits do not have to
-  wait on change confirmations.
-- Deposits below **30,000 sats** are rejected by the protocol, so each test deposit needs to
-  clear that.
+### Tier 1 — Sui wallet only, ~5 minutes
 
-> Signet and testnet3 both use `tb1` addresses. A testnet3 wallet will look correct and the
-> coins will never arrive. Confirm your wallet says *signet*.
+1. Install **Slush** (formerly Sui Wallet) from the Chrome Web Store.
+2. Switch it to **Testnet**.
+3. Fund gas at https://faucet.sui.io/ (~0.1 SUI is plenty for both flows).
+4. Connect in the app.
+
+Unlocks: deposit address derivation + QR, the determinism check, every withdrawal validation
+path, all disabled-button tooltips, and the gas warning. Roughly half the script below.
+
+### Tier 2 — a real deposit
+
+**You do not need a Bitcoin wallet for this.** Public faucets send to any address you give
+them, so paste the app's deposit address straight into the faucet.
+
+1. Copy the deposit address from the app.
+2. Paste it at https://signetfaucet.com (alternate: https://alt.signetfaucet.com). A single
+   claim is ~0.001 BTC, comfortably over the 30,000 sat protocol minimum.
+3. It appears under "Detected transactions" within ~20s, unconfirmed.
+4. Press **Record deposit** immediately — do not wait for confirmations. The committee counts
+   them itself, so recording early only starts the clock sooner.
+
+> ### Two traps
+>
+> **Do not use Mutinynet.** It is the fast-block signet most developers reach for, and it is a
+> *different chain*. Hashi's `bitcoinChainId` decodes to
+> `00000008819873e925422c1ff0f99f7cc9bbb232af63a077a480a3633bee1ef6` — the **standard signet**
+> genesis hash. Verify with the snippet in `scripts/spike-hashi.mjs` output. Mutinynet coins
+> sent to a deposit address are gone.
+>
+> **Signet block times are not 10 minutes in practice.** Measured 2026-07-25, the last five
+> gaps were 26 / 30 / 10 / 30 / 4.6 minutes — averaging ~20. So six confirmations is closer to
+> **two hours** than one, and a full deposit runs ~2h10m including the post-approval delay.
+> Start a deposit first and test everything else while it confirms.
+
+### Tier 3 — withdrawal
+
+Needs hBTC (so Tier 2 must land first) plus a signet address you control:
+
+```bash
+brew install --cask sparrow
+```
+
+Launch Sparrow, select **signet** at startup, create a wallet, and use a receive address as
+the withdrawal destination.
+
+The cancellation cooldown is 60 minutes, so start a withdrawal early if you intend to test
+cancelling it.
+
+### Notes
+
+- Deposits below **30,000 sats** are rejected on-chain.
+- Faucets are outside our control and do go down. Once you have coins, keep a reserve and
+  never spend the last UTXO — ideally hold 3+ separate UTXOs so back-to-back tests do not wait
+  on change confirmations.
+- Signet and testnet3 both use `tb1` addresses. A testnet3 wallet looks correct and the coins
+  never arrive. Confirm your wallet says *signet*.
 
 ## Manual test script
 
