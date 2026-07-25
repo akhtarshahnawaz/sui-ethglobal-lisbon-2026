@@ -42,5 +42,5 @@ coverage/
 playwright-report/
 test-results/
 
-# Local editor/tooling scratch
-.claude/
+# TypeScript incremental build info
+*.tsbuildinfo
