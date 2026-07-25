@@ -41,3 +41,6 @@ coverage/
 .nyc_output/
 playwright-report/
 test-results/
+
+# Local editor/tooling scratch
+.claude/
