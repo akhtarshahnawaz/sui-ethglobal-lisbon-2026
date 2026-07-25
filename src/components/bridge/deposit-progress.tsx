@@ -4,18 +4,25 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCurrentAccount } from '@mysten/dapp-kit';
 import { Amount } from '@/components/ui/amount';
 import { AddressChip, Card, CardHeader, StatusPill } from '@/components/ui/primitives';
-import { Countdown, Lifecycle, type Step } from './lifecycle';
+import { Countdown, Elapsed, Lifecycle, type Step } from './lifecycle';
 import { useDepositStatus, useHashiConfig } from '@/hooks/use-hashi';
+import { useTxConfirmations } from '@/hooks/use-deposit-watcher';
 import { btcTxUrl, suiTxUrl } from '@/lib/config';
 
 /**
  * Live progress for one submitted deposit.
  *
- * Timeline derived from `view.depositStatus`, which returns approval and
- * confirmable timestamps. The gap between "approved" and "mintable" is the
- * protocol's 10-minute safety window and it is the part users find most
- * confusing, so it gets its own step with a live countdown rather than being
- * folded into a generic "processing" state.
+ * There are two consecutive waits here and they are NOT the same thing:
+ *
+ *   1. Bitcoin confirmations   — observable from the chain, we count them
+ *   2. Committee approval      — opaque, only visible as approvalTimestampMs
+ *
+ * An earlier version drove the "Confirming on Bitcoin" step off approval alone,
+ * so a deposit with 9 of 6 confirmations still read "waiting for 6
+ * confirmations" while it was actually waiting on the committee. It looked
+ * broken when it was merely early. The two waits are now separate steps with
+ * their own live readouts, and every in-flight step shows how long it has been
+ * running — "waiting" with no elapsed time is indistinguishable from "stuck".
  */
 export function DepositProgress({ digest }: { digest: string }) {
   const account = useCurrentAccount();
@@ -27,7 +34,14 @@ export function DepositProgress({ digest }: { digest: string }) {
   const confirmableAt = info?.confirmableAtMs ? Number(info.confirmableAtMs) : null;
   const minted = info?.status === 'confirmed';
   const expired = info?.status === 'expired';
-  const threshold = config?.bitcoinConfirmationThreshold ?? 6n;
+  const threshold = Number(config?.bitcoinConfirmationThreshold ?? 6n);
+  const recordedAt = info?.timestampMs ? Number(info.timestampMs) : null;
+
+  const { data: btc } = useTxConfirmations(info?.btcTxid, threshold);
+  const confirmations = btc?.confirmations ?? 0;
+  // Approval implies the committee already saw enough confirmations, so treat
+  // it as satisfied even if the mempool read is lagging or unavailable.
+  const confirmationsMet = approvedAt !== null || confirmations >= threshold;
 
   const steps: Step[] = [
     {
@@ -35,22 +49,57 @@ export function DepositProgress({ digest }: { digest: string }) {
       title: 'Deposit recorded on Sui',
       detail: <AddressChip value={digest} href={suiTxUrl(digest)} lead={10} tail={6} />,
       state: 'done',
-      timestampMs: info?.timestampMs ? Number(info.timestampMs) : null,
+      timestampMs: recordedAt,
     },
     {
       key: 'confirming',
-      title: `Confirming on Bitcoin`,
-      detail: approvedAt
-        ? 'Committee saw the required confirmations.'
-        : `Waiting for ${threshold.toString()} signet confirmations. Signet targets a block every 10 minutes.`,
-      state: expired ? 'failed' : approvedAt ? 'done' : 'active',
+      title: 'Confirming on Bitcoin',
+      detail: confirmationsMet ? (
+        btc ? (
+          <>
+            <span className="tnum">{confirmations}</span> confirmations — threshold of{' '}
+            <span className="tnum">{threshold}</span> met.
+          </>
+        ) : (
+          'Confirmation threshold met.'
+        )
+      ) : btc ? (
+        <>
+          <span className="tnum">{confirmations}</span> of{' '}
+          <span className="tnum">{threshold}</span> confirmations. Signet blocks average around 20
+          minutes.
+        </>
+      ) : (
+        `Waiting for ${threshold} signet confirmations.`
+      ),
+      state: expired ? 'failed' : confirmationsMet ? 'done' : 'active',
       timestampMs: null,
     },
     {
       key: 'approved',
       title: 'Approved by the committee',
-      detail: approvedAt ? null : 'Threshold signature over the Bitcoin transaction.',
-      state: expired ? 'pending' : approvedAt ? 'done' : 'pending',
+      detail: approvedAt ? null : confirmationsMet ? (
+        <>
+          Bitcoin is confirmed — now waiting on the validator committee to threshold-sign.
+          {recordedAt && (
+            <>
+              {' '}
+              <Elapsed since={recordedAt} /> since this was recorded.
+            </>
+          )}
+        </>
+      ) : (
+        'Threshold signature over the Bitcoin transaction.'
+      ),
+      // Once confirmations are met this is the step actually in flight, so it
+      // shows as active rather than sitting greyed out with nothing running.
+      state: expired
+        ? 'pending'
+        : approvedAt
+          ? 'done'
+          : confirmationsMet
+            ? 'active'
+            : 'pending',
       timestampMs: approvedAt,
     },
     {
@@ -81,7 +130,15 @@ export function DepositProgress({ digest }: { digest: string }) {
       <CardHeader
         title="Deposit in progress"
         description={
-          info?.btcTxid ? undefined : 'Reading status from the Hashi deposit queue'
+          minted ? (
+            'Complete — hBTC is in your wallet.'
+          ) : recordedAt ? (
+            <>
+              Recorded <Elapsed since={recordedAt} /> ago
+            </>
+          ) : (
+            'Reading status from the Hashi deposit queue'
+          )
         }
         action={
           expired ? (

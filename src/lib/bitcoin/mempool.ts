@@ -43,6 +43,42 @@ export async function fetchTipHeight(): Promise<number> {
   return value;
 }
 
+export interface TxConfirmations {
+  confirmed: boolean;
+  confirmations: number;
+  blockTimeMs: number | null;
+}
+
+/**
+ * Confirmation count for a single transaction.
+ *
+ * The deposit-address watcher cannot serve this: once a deposit is recorded the
+ * progress card follows one specific txid, and the watcher is scoped to whatever
+ * is currently unspent at the address. Without this the progress timeline has no
+ * idea how far along Bitcoin actually is — which is exactly the state that makes
+ * a working deposit look stuck.
+ */
+export async function fetchTxConfirmations(txid: string): Promise<TxConfirmations> {
+  const clean = txid.replace(/^0x/, '');
+  const [status, tip] = await Promise.all([
+    get(`tx/${clean}/status`) as Promise<{
+      confirmed: boolean;
+      block_height?: number;
+      block_time?: number;
+    }>,
+    fetchTipHeight(),
+  ]);
+
+  const height = status.block_height;
+  return {
+    confirmed: Boolean(status.confirmed),
+    // A transaction in the tip block has 1 confirmation, not 0.
+    confirmations:
+      status.confirmed && typeof height === 'number' ? Math.max(0, tip - height + 1) : 0,
+    blockTimeMs: status.block_time ? status.block_time * 1000 : null,
+  };
+}
+
 export async function fetchAddressUtxos(address: string): Promise<MempoolUtxo[]> {
   const value = await get(`address/${address}/utxo`);
   if (!Array.isArray(value)) throw new Error('Malformed UTXO response');

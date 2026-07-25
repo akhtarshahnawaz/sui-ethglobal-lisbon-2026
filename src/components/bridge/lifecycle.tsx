@@ -152,3 +152,24 @@ export function Countdown({ toMs, onElapsed }: { toMs: number; onElapsed?: () =>
   if (remaining <= 0) return <span className="tnum">any moment now</span>;
   return <span className="tnum">{formatDuration(remaining)}</span>;
 }
+
+/**
+ * Live "time since" counter.
+ *
+ * Exists because "waiting" with no elapsed time is indistinguishable from
+ * "stuck". Knowing a step started four minutes ago rather than four hours ago
+ * is the difference between patience and a support request, and it costs one
+ * line of text.
+ *
+ * Ticks every 15s — this is a minutes-scale reading, not a countdown.
+ */
+export function Elapsed({ since }: { since: number }) {
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    const id = setInterval(() => setTick((t) => t + 1), 15_000);
+    return () => clearInterval(id);
+  }, []);
+
+  return <span className="tnum">{formatDuration(Date.now() - since)}</span>;
+}

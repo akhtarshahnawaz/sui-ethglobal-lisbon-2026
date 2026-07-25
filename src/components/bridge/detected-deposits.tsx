@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useCurrentAccount } from '@mysten/dapp-kit';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Radar } from 'lucide-react';
@@ -18,11 +18,41 @@ import { useHashiConfig } from '@/hooks/use-hashi';
 import { useExecuteTransaction } from '@/lib/sui/execute';
 import { suiClient } from '@/lib/sui/client';
 import { normaliseError, type NormalisedError } from '@/lib/errors';
-import { trackOperation } from '@/lib/tracked';
+import { getTracked, trackOperation } from '@/lib/tracked';
 import { btcTxUrl } from '@/lib/config';
 
 export function DetectedDeposits({ onSubmitted }: { onSubmitted: (digest: string) => void }) {
+  const account = useCurrentAccount();
   const { data: groups, isLoading, isError, error } = useDepositWatcher();
+
+  /**
+   * Transactions already recorded from this browser, keyed by Bitcoin txid.
+   *
+   * `findUsedUtxos` only reports a UTXO as used once the committee has APPROVED
+   * it, which can be hours after recording. Relying on it alone left the button
+   * live through that whole window, inviting a duplicate submission that the
+   * chain would abort — exactly the wasted signature the pre-flight exists to
+   * prevent. Local tracking closes the gap.
+   *
+   * Populated after mount rather than in a state initialiser: localStorage does
+   * not exist during SSR and seeding from it would risk a hydration mismatch.
+   */
+  const [recorded, setRecorded] = useState<Map<string, string>>(new Map());
+
+  useEffect(() => {
+    if (!account) return;
+    setRecorded(
+      new Map(
+        getTracked(account.address)
+          .filter((entry) => entry.kind === 'deposit')
+          .map((entry) => [entry.btcTxid, entry.suiDigest]),
+      ),
+    );
+  }, [account]);
+
+  const markRecorded = useCallback((txid: string, digest: string) => {
+    setRecorded((prev) => new Map(prev).set(txid, digest));
+  }, []);
 
   if (isLoading) {
     return (
@@ -57,7 +87,13 @@ export function DetectedDeposits({ onSubmitted }: { onSubmitted: (digest: string
   return (
     <div className="divide-line-subtle divide-y">
       {groups.map((group) => (
-        <DepositRow key={group.txid} group={group} onSubmitted={onSubmitted} />
+        <DepositRow
+          key={group.txid}
+          group={group}
+          recordedDigest={recorded.get(group.txid) ?? null}
+          onRecorded={markRecorded}
+          onSubmitted={onSubmitted}
+        />
       ))}
     </div>
   );
@@ -65,9 +101,14 @@ export function DetectedDeposits({ onSubmitted }: { onSubmitted: (digest: string
 
 function DepositRow({
   group,
+  recordedDigest,
+  onRecorded,
   onSubmitted,
 }: {
   group: DepositGroup;
+  /** Set once this txid has been recorded from this browser, before approval. */
+  recordedDigest: string | null;
+  onRecorded: (txid: string, digest: string) => void;
   onSubmitted: (digest: string) => void;
 }) {
   const account = useCurrentAccount();
@@ -84,11 +125,13 @@ function DepositRow({
   // Every reason the button might be dead, in the order the user hits them.
   const blocked = group.alreadyUsed
     ? 'This transaction has already been bridged.'
-    : belowMinimum
-      ? `Below the ${minimum} sat protocol minimum. This deposit would be rejected on-chain.`
-      : config?.paused
-        ? 'The Hashi protocol is currently paused.'
-        : null;
+    : recordedDigest
+      ? 'You have already recorded this deposit — it is waiting on the committee.'
+      : belowMinimum
+        ? `Below the ${minimum} sat protocol minimum. This deposit would be rejected on-chain.`
+        : config?.paused
+          ? 'The Hashi protocol is currently paused.'
+          : null;
 
   async function submit() {
     if (!account) return;
@@ -115,6 +158,7 @@ function DepositRow({
         startedAt: Date.now(),
       });
 
+      onRecorded(group.txid, result.digest);
       void queryClient.invalidateQueries({ queryKey: ['btc', 'watch'] });
       void queryClient.invalidateQueries({ queryKey: ['hashi', 'history'] });
       onSubmitted(result.digest);
@@ -149,6 +193,10 @@ function DepositRow({
         <div className="flex flex-col items-end gap-2">
           {group.alreadyUsed ? (
             <StatusPill tone="neutral">Already bridged</StatusPill>
+          ) : recordedDigest ? (
+            <StatusPill tone="active" pulse>
+              Recorded — awaiting committee
+            </StatusPill>
           ) : group.confirmations >= threshold ? (
             <StatusPill tone="success">
               <CheckCircle2 className="size-3" />
@@ -178,9 +226,16 @@ function DepositRow({
         committee waits for confirmations itself. Recording early just starts
         the clock sooner.
       */}
-      {!group.alreadyUsed && group.confirmations < threshold && (
+      {!group.alreadyUsed && !recordedDigest && group.confirmations < threshold && (
         <p className="text-fg-subtle mt-3 text-[12px] leading-4">
           You can record this now — the committee waits for the remaining confirmations itself.
+        </p>
+      )}
+
+      {recordedDigest && !group.alreadyUsed && (
+        <p className="text-fg-subtle mt-3 text-[12px] leading-4">
+          Recorded on Sui. It stays listed here until the committee approves it and mints your hBTC
+          — progress is tracked below.
         </p>
       )}
 

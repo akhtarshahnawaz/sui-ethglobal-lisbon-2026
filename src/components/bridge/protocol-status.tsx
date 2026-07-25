@@ -65,7 +65,7 @@ export function ProtocolStatus() {
             </FieldRow>
             <FieldRow
               label="Confirmations required"
-              hint="Signet blocks the committee waits for before approving a deposit. Signet targets one block every 10 minutes."
+              hint="Signet blocks the committee waits for before approving a deposit. Signet targets 10 minutes a block but has been running nearer 20, so expect this to take a couple of hours."
             >
               <span className="tnum text-[15px]">{config.bitcoinConfirmationThreshold.toString()}</span>
             </FieldRow>
