@@ -157,21 +157,44 @@ export async function send(client, transaction, signer, label = 'transaction') {
     include: { effects: true, events: true, objectTypes: true },
   });
 
-  const status = result.transaction?.effects?.status;
-  if (status && status.success === false) {
-    console.error(`✗ ${label} failed: ${JSON.stringify(status)}`);
+  // The core client returns a union discriminated on `$kind`, with the payload
+  // under a capital-T `Transaction` (or `FailedTransaction`). Reading a
+  // lowercase `result.transaction` — which is a *field of* the payload, holding
+  // the input data — makes every read here undefined, including the status. A
+  // reverted transaction then sails past the check below and prints a tick, so
+  // refuse to interpret a shape this does not recognise rather than guessing.
+  const outcome = result.Transaction ?? result.FailedTransaction;
+  if (!outcome?.digest) {
+    console.error(
+      `✗ ${label}: unrecognised response from the node (keys: ${Object.keys(result).join(', ')}).\n` +
+        `  The transaction may still have executed — check the address on the explorer\n` +
+        `  before re-running, or you may do the same thing twice.`,
+    );
     process.exit(1);
   }
 
-  const digest = result.transaction?.digest ?? result.digest;
+  const digest = outcome.digest;
+  const status = outcome.status;
+  if (result.$kind === 'FailedTransaction' || status?.success === false) {
+    console.error(`✗ ${label} failed  ${digest}\n  ${JSON.stringify(status?.error ?? status)}`);
+    process.exit(1);
+  }
+
   console.log(`  ✓ ${label}  ${digest}`);
 
-  const types = result.transaction?.objectTypes ?? {};
-  const changed = result.transaction?.effects?.changedObjects ?? [];
+  const types = outcome.objectTypes ?? {};
+  const changed = outcome.effects?.changedObjects ?? [];
 
   return {
     digest,
     result,
+    /**
+     * The package this transaction published, if it published one. A package is
+     * not a created object with a type, so `created()` cannot see it.
+     */
+    packageId() {
+      return changed.find((object) => object.outputState === 'PackageWrite')?.objectId;
+    },
     /** Every object this transaction created whose type contains `needle`. */
     created(needle) {
       return changed
@@ -192,6 +215,30 @@ export async function send(client, transaction, signer, label = 'transaction') {
       return matches[0].objectId;
     },
   };
+}
+
+/**
+ * The one object of `type` owned by `owner`, or exit saying what was found.
+ *
+ * Used to pick up capabilities from a publish that landed on chain but whose
+ * script did not survive to print them — the caps are still sitting in the
+ * operator's account, and re-publishing to recover them would strand the first
+ * deployment along with anything already in it.
+ */
+export async function ownedOne(client, owner, type) {
+  const { objects } = await client.core.listOwnedObjects({ owner, type, limit: 50 });
+  const matches = objects.filter((object) => !(object instanceof Error));
+
+  if (matches.length !== 1) {
+    console.error(
+      `✗ expected exactly one ${type} owned by ${owner}, found ${matches.length}.\n` +
+        (matches.length === 0
+          ? `  Either the package id is wrong, or the cap was transferred away.`
+          : `  Pass the id you want by hand.`),
+    );
+    process.exit(1);
+  }
+  return matches[0].objectId;
 }
 
 /** `--flag value` and `--flag=value`, without pulling in a CLI library. */

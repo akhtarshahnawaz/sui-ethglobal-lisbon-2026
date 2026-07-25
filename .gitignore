@@ -1,6 +1,9 @@
 # Planning workspace (local only, not part of the deliverable)
 plan/
 
+# Deployment Script
+deploy.sh
+
 # Dependencies
 node_modules/
 .pnp.*
