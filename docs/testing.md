@@ -76,17 +76,48 @@ them, so paste the app's deposit address straight into the faucet.
 
 ### Tier 3 — withdrawal
 
-Needs hBTC (so Tier 2 must land first) plus a signet address you control:
+Needs hBTC (so Tier 2 must land first) plus a signet address you control.
+
+Install **Sparrow** from https://sparrowwallet.com/download/ — the Homebrew cask API was
+erroring at the time of writing.
+
+> **Sparrow has no network switcher in its UI.** The network is set only at launch, which is
+> the single most common way to waste twenty minutes here:
+>
+> ```bash
+> /Applications/Sparrow.app/Contents/MacOS/Sparrow -n signet
+> ```
+>
+> Two consequences:
+> - Sparrow keeps a **separate home per network** (`~/.sparrow/signet/`), so wallets created on
+>   mainnet will not appear. That is correct, not data loss.
+> - Server settings are per-network too. If it fails to connect, set
+>   **Preferences → Server → Public Server**. A default `serverType: BITCOIN_CORE` pointing at
+>   `127.0.0.1:8332` will silently do nothing unless you are running a local node.
+
+Then *File → New Wallet* → *New or Imported Software Wallet* → *New* → save the seed →
+*Apply*. The **Receive** tab gives you a `tb1…` address.
+
+**Verify the network before using the address:** it must resolve on
+`https://mempool.space/signet/address/<addr>`. Signet and testnet3 share the `tb1` prefix, so
+an address from the wrong network passes every check in the app and the coins never arrive.
+
+Alternatively, Bitcoin Core is scriptable but has to sync first:
 
 ```bash
-brew install --cask sparrow
+brew install bitcoin
+bitcoind -signet -daemon -prune=550
+bitcoin-cli -signet -rpcwait createwallet satoshiflow
+bitcoin-cli -signet getnewaddress "" bech32m
+bitcoin-cli -signet getbalance          # verify receipt later
 ```
 
-Launch Sparrow, select **signet** at startup, create a wallet, and use a receive address as
-the withdrawal destination.
+You do not strictly need a wallet at all: withdrawing to any watchable signet address and
+confirming the payout on mempool.space exercises the whole bridge. It just does not prove you
+can spend the result.
 
-The cancellation cooldown is 60 minutes, so start a withdrawal early if you intend to test
-cancelling it.
+The cancellation cooldown is 60 minutes. Splitting the balance across two withdrawals lets you
+test cancellation on one while letting the other complete.
 
 ### Notes
 
