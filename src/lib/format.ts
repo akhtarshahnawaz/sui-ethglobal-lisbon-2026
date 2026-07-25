@@ -186,3 +186,55 @@ export function formatTimestamp(timestampMs: number): string {
     timeStyle: 'medium',
   });
 }
+
+/* ── USD ──────────────────────────────────────────────────────────────────
+ *
+ * Prices and strikes are carried as 2-dp fixed-point bigints — $67,412.00 is
+ * 6_741_200n — because that is exactly how the Move contract stores them. The
+ * whole point of matching the on-chain representation is that a strike shown
+ * on screen and a strike passed into `init_series` cannot drift.
+ */
+
+export const USD_SCALAR = 100n;
+
+/** `6_741_200n` -> `"$67,412.00"`. */
+export function formatUsd(usd2dp: bigint, opts: { sign?: boolean } = {}): string {
+  const neg = usd2dp < 0n;
+  const abs = neg ? -usd2dp : usd2dp;
+  const whole = abs / USD_SCALAR;
+  const cents = abs % USD_SCALAR;
+  const body = `$${whole.toLocaleString('en-US')}.${cents.toString().padStart(2, '0')}`;
+  if (neg) return `-${body}`;
+  return opts.sign && usd2dp > 0n ? `+${body}` : body;
+}
+
+/** Compact form for axis labels and dense tables: `"$67.4k"`. */
+export function formatUsdCompact(usd2dp: bigint): string {
+  const dollars = Number(usd2dp) / 100;
+  if (Math.abs(dollars) >= 1000) return `$${(dollars / 1000).toFixed(1)}k`;
+  return `$${dollars.toFixed(2)}`;
+}
+
+/** A JS number of dollars to the 2-dp fixed point the contract speaks. */
+export function usdToFixed(dollars: number): bigint {
+  return BigInt(Math.round(dollars * 100));
+}
+
+/** The 2-dp fixed point back to a JS number, for arithmetic that is allowed
+ * to be approximate — pricing models, chart geometry. Never for a balance. */
+export function fixedToUsd(usd2dp: bigint): number {
+  return Number(usd2dp) / 100;
+}
+
+/**
+ * Percentages always carry an explicit sign when they are a delta, because a
+ * bare "3.42%" next to a P&L figure is ambiguous and this is a trading UI.
+ */
+export function formatPercent(fraction: number, opts: { sign?: boolean; dp?: number } = {}): string {
+  const { sign = false, dp = 2 } = opts;
+  if (!Number.isFinite(fraction)) return '—';
+  const value = fraction * 100;
+  const body = `${Math.abs(value).toFixed(dp)}%`;
+  if (value < 0) return `-${body}`;
+  return sign ? `+${body}` : body;
+}
