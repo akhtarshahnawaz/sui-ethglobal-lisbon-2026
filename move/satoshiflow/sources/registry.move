@@ -44,7 +44,9 @@ public struct Entry has store, copy, drop {
     expiry_ms: u64,
     /// The DeepBook pool for this series' premium market, once one exists.
     pool_id: Option<ID>,
-    /// Settled, wound down, and available to re-arm.
+    /// Reserved. Re-arming resets a series in place rather than releasing its
+    /// marker, so nothing sets this today — it exists for a future path that
+    /// hands a marker back to the pool instead of reusing it directly.
     retired: bool,
 }
 
@@ -83,11 +85,6 @@ public(package) fun rearm<T>(registry: &mut Registry, strike_usd: u64, expiry_ms
     entry.strike_usd = strike_usd;
     entry.expiry_ms = expiry_ms;
     entry.retired = false;
-}
-
-public(package) fun mark_retired<T>(registry: &mut Registry) {
-    let index = index_of<T>(registry);
-    registry.entries[index].retired = true;
 }
 
 /// Record the premium market. Separate from `record` because creating a pool

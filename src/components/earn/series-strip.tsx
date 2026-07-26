@@ -13,11 +13,12 @@
  * below, where it has room.
  */
 
+import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { formatDuration, formatPercent, formatUsd, usdToFixed } from '@/lib/format';
 import { Card, CardHeader, InfoHint, Skeleton, StatusPill, type Tone } from '@/components/ui/primitives';
 import type { SeriesDefinition } from '@/lib/options/config';
-import { seriesState, type OnChainSeries, type SeriesPhase } from '@/lib/options/series';
+import { seriesPhase, seriesState, type OnChainSeries, type SeriesPhase } from '@/lib/options/series';
 
 const PHASE: Record<SeriesPhase, { label: string; tone: Tone }> = {
   live: { label: 'Live', tone: 'success' },
@@ -48,6 +49,16 @@ export function SeriesStrip({
   nowMs: number;
   isLoading: boolean;
 }) {
+  // Expired and settled series are history: still inspectable, but they are not
+  // something anyone can act on, and four dead cards beside one live one is the
+  // interface arguing with itself about what matters.
+  const live = entries.filter(
+    ({ series }) => seriesPhase(series, nowMs) === 'live',
+  );
+  const done = entries.filter(
+    ({ series }) => seriesPhase(series, nowMs) !== 'live',
+  );
+
   return (
     <Card>
       <CardHeader
@@ -61,12 +72,69 @@ export function SeriesStrip({
             <Skeleton key={i} className="h-[132px] w-full rounded-md" />
           ))}
         </div>
-      ) : entries.length === 0 ? (
+      ) : live.length === 0 && done.length === 0 ? (
         <p className="text-fg-muted px-5 py-8 text-center text-[13px]">
           The registry has no live series yet. One has to be created before anything can be
           written.
         </p>
       ) : (
+        <SeriesGrid
+          entries={live}
+          selected={selected}
+          onSelect={onSelect}
+          spotUsd={spotUsd}
+          volatility={volatility}
+          nowMs={nowMs}
+        />
+      )}
+
+      {done.length > 0 && (
+        <details className="border-line-subtle group border-t">
+          <summary className="text-fg-muted hover:text-fg flex cursor-pointer list-none items-center justify-between px-5 py-2.5 text-[13px]">
+            <span>
+              {done.length} settled or expired {done.length === 1 ? 'series' : 'series'}
+            </span>
+            <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+          </summary>
+          <SeriesGrid
+            entries={done}
+            selected={selected}
+            onSelect={onSelect}
+            spotUsd={spotUsd}
+            volatility={volatility}
+            nowMs={nowMs}
+          />
+        </details>
+      )}
+
+      <p className="border-line-subtle text-fg-subtle border-t px-5 py-2.5 text-[12px] leading-4">
+        Fair premium is a Black–Scholes reference at the assumed volatility, not a quote.
+        <InfoHint>
+          The premium you actually receive is whatever the DeepBook order book fills your ask at.
+          This figure only pre-fills the price.
+        </InfoHint>
+      </p>
+    </Card>
+  );
+}
+
+/** One row of cards. Used twice: live series, and the collapsed history. */
+function SeriesGrid({
+  entries,
+  selected,
+  onSelect,
+  spotUsd,
+  volatility,
+  nowMs,
+}: {
+  entries: SeriesEntry[];
+  selected: string | null;
+  onSelect: (key: SeriesDefinition['key']) => void;
+  spotUsd: bigint | null;
+  volatility: number;
+  nowMs: number;
+}) {
+  return (
         <ul
           className="grid grid-cols-1 gap-2 p-3 sm:grid-cols-2 lg:grid-cols-4"
           role="radiogroup"
@@ -102,6 +170,10 @@ export function SeriesStrip({
                   </p>
 
                   <dl className="mt-2 space-y-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-fg-subtle text-[11px]">Strike</dt>
+                      <dd className="tnum text-fg text-[13px]">{formatUsd(series.strikeUsd)}</dd>
+                    </div>
                     <div className="flex items-baseline justify-between gap-2">
                       <dt className="text-fg-subtle text-[11px]">
                         {state.phase === 'live' ? 'Expires in' : 'Expired'}
@@ -146,15 +218,5 @@ export function SeriesStrip({
             );
           })}
         </ul>
-      )}
-
-      <p className="border-line-subtle text-fg-subtle border-t px-5 py-2.5 text-[12px] leading-4">
-        Fair premium is a Black–Scholes reference at the assumed volatility, not a quote.
-        <InfoHint>
-          The premium you actually receive is whatever the DeepBook order book fills your ask at.
-          This figure only pre-fills the price.
-        </InfoHint>
-      </p>
-    </Card>
   );
 }
