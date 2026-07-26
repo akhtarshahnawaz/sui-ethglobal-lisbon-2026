@@ -280,7 +280,12 @@ export function formatUsd(fixed) {
  * GraphQL, and the gRPC surface has no event query — so ids lost to a closed
  * terminal are lost while the objects themselves stay live on chain forever.
  *
- * Merged rather than overwritten, because the ids arrive across several scripts.
+ * Merged rather than overwritten, because the ids arrive across several scripts
+ * — but only within one deployment. A republish makes every id from the old
+ * package meaningless, and merging across that boundary leaves a file mixing
+ * two deployments, which is worse than no file at all: a reader cannot tell
+ * which half is live. So a change of package id starts the record over.
+ *
  * Gitignored along with the rest of `deployment.*`, since these are per-network
  * facts about a deployment rather than anything to commit.
  */
@@ -297,7 +302,14 @@ export function printEnv(entries) {
     // First write, or a file we cannot parse — either way the new ids win.
   }
 
-  const merged = { ...existing, ...entries, updatedAt: new Date().toISOString() };
+  const PACKAGE = 'NEXT_PUBLIC_SATOSHIFLOW_PACKAGE';
+  const republished =
+    entries[PACKAGE] !== undefined &&
+    existing[PACKAGE] !== undefined &&
+    existing[PACKAGE] !== entries[PACKAGE];
+
+  const base = republished ? {} : existing;
+  const merged = { ...base, ...entries, updatedAt: new Date().toISOString() };
   try {
     writeFileSync(path, `${JSON.stringify(merged, null, 2)}\n`);
     console.log(`also written to ${path}\n`);

@@ -301,5 +301,11 @@ back-to-back tests do not wait on change confirmations.
 - **The price reporter is a trusted role.** Stated plainly in `oracle.move` and in the UI.
   Replacing it with a direct Pyth `PriceInfoObject` read is a change to one function and
   touches no settlement logic.
+- **`deployment.<network>.json` is a recovery file, not config.** Every script that prints
+  ids also writes them there, because printing alone proved unrecoverable: a shared object
+  cannot be looked up by type, testnet fullnodes serve neither JSON-RPC nor GraphQL, and gRPC
+  has no event query, so ids lost with a closed terminal are gone while the objects stay live
+  forever. It is gitignored, and a republish resets it rather than merging — a file mixing two
+  deployments is worse than none, because a reader cannot tell which half is live.
 - **`registry::retired` is reserved.** Re-arming resets a series in place rather than releasing
   its marker, so nothing sets the flag today.
