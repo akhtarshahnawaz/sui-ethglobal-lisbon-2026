@@ -28,7 +28,7 @@ import {
 } from '@/lib/options/series';
 import { buildExercise, buildReclaim, buildSettleSeries, type WriterPositionRow } from '@/lib/sui/satoshiflow';
 import { useExecuteTransaction } from '@/lib/sui/execute';
-import type { SeriesEntry } from './series-selector';
+import type { SeriesEntry } from './series-strip';
 
 /**
  * Every position the connected wallet holds, on both sides of the trade.

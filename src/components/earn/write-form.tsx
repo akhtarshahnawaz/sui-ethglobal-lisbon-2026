@@ -11,7 +11,6 @@ import {
   Card,
   CardHeader,
   FieldRow,
-  InfoHint,
 } from '@/components/ui/primitives';
 import { normaliseError, type NormalisedError } from '@/lib/errors';
 import {
@@ -30,7 +29,6 @@ import {
   writeBlockedReason,
   type OnChainSeries,
 } from '@/lib/options/series';
-import { coveredCallBreakEven } from '@/lib/pricing/black-scholes';
 import { buildWriteCall } from '@/lib/sui/satoshiflow';
 import { useExecuteTransaction } from '@/lib/sui/execute';
 
@@ -38,9 +36,10 @@ import { useExecuteTransaction } from '@/lib/sui/execute';
  * Write a covered call.
  *
  * The summary below the input is the part that matters. A writer is selling
- * their upside, and the three numbers that describe what they just agreed to —
- * break-even, the cap, and how much upside is being given away at today's spot
- * — are shown before the button, not after the signature.
+ * their upside, and the numbers that describe what they just agreed to — the
+ * cap, and how much upside is being given away at today's spot — are shown
+ * before the button, not after the signature. Break-even and the payoff curve
+ * sit alongside in the pricing panel, next to the assumption that moves them.
  */
 export function WriteForm({
   definition,
@@ -48,7 +47,6 @@ export function WriteForm({
   balanceSats,
   spotUsd,
   volatility,
-  onVolatilityChange,
   nowMs,
   onWritten,
 }: {
@@ -57,7 +55,6 @@ export function WriteForm({
   balanceSats: bigint;
   spotUsd: bigint | null;
   volatility: number;
-  onVolatilityChange: (value: number) => void;
   nowMs: number;
   onWritten: (digest: string) => void;
 }) {
@@ -80,7 +77,6 @@ export function WriteForm({
   const units = Number(amountSats) / Number(SATS_PER_BTC);
   const premiumTotal = state.fairPremium === null ? null : state.fairPremium * units;
   const strike = fixedToUsd(series.strikeUsd);
-  const breakEven = state.fairPremium === null ? null : coveredCallBreakEven(strike, state.fairPremium);
 
   // What is being given away: at today's spot, how far above the strike the
   // price would have to go before the cap costs more than the premium.
@@ -152,52 +148,22 @@ export function WriteForm({
           </p>
         </div>
 
-        {/* Implied volatility is an input, and it is shown rather than buried. */}
-        <div className="border-line-subtle border-t pt-4">
-          <div className="flex items-baseline justify-between">
-            <label htmlFor="write-iv" className="text-fg-muted flex items-center gap-1.5 text-[13px]">
-              Volatility assumption
-              <InfoHint>
-                Annualised volatility fed into the Black–Scholes reference price. It changes the
-                suggested premium only; it has no effect on the contract.
-              </InfoHint>
-            </label>
-            <span className="tnum text-fg text-[13px]">{formatPercent(volatility, { dp: 0 })}</span>
-          </div>
-          <input
-            id="write-iv"
-            type="range"
-            min={10}
-            max={150}
-            step={5}
-            value={Math.round(volatility * 100)}
-            onChange={(event) => onVolatilityChange(Number(event.target.value) / 100)}
-            className="accent-accent mt-2 w-full"
-          />
-        </div>
-
         <div className="border-line-subtle border-t pt-2">
           <FieldRow label="Collateral locked">
             <Amount sats={amountSats} size="md" />
           </FieldRow>
           <FieldRow
-            label="Suggested premium"
-            hint="A Black–Scholes reference at the volatility above. The order book sets the real price."
+            label="Reference premium on this size"
+            hint="Black–Scholes at the assumed volatility, scaled to the collateral above. The order book sets the real price."
           >
             <span className="tnum text-[15px]">
-              {premiumTotal === null ? '—' : formatUsd(usdToFixed(premiumTotal))}
+              {premiumTotal === null || amountSats === 0n
+                ? '—'
+                : formatUsd(usdToFixed(premiumTotal))}
             </span>
           </FieldRow>
           <FieldRow label="Time to expiry">
             <span className="tnum text-[15px]">{formatDuration(state.msToExpiry)}</span>
-          </FieldRow>
-          <FieldRow
-            label="Break-even"
-            hint="Above this settlement price you would have done better simply holding the hBTC."
-          >
-            <span className="tnum text-[15px]">
-              {breakEven === null ? '—' : formatUsd(usdToFixed(breakEven))}
-            </span>
           </FieldRow>
           <FieldRow
             label="Upside capped above"

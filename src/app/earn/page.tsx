@@ -1,14 +1,30 @@
 'use client';
 
+/**
+ * The earn page.
+ *
+ * Laid out as three bands rather than two long columns. The old shape put a
+ * narrow action column beside five stacked cards, which meant the order book —
+ * the thing that actually sets the premium — sat below the fold while a writer
+ * was deciding what to ask for.
+ *
+ *   1. Series, horizontal. Four peers, same fields aligned, chosen once.
+ *   2. Decide, three across. Write · price · sell, the whole decision visible
+ *      at one time: what you are locking, what it is worth, what the book will
+ *      pay for it.
+ *   3. Hold. Positions, then the vault as a status strip rather than a card —
+ *      it is reference, not an action, and it was taking up a screen.
+ */
+
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Card, CardHeader, FieldRow, InfoHint } from '@/components/ui/primitives';
+import { Card, CardHeader, InfoHint } from '@/components/ui/primitives';
 import { Amount } from '@/components/ui/amount';
 import { NotDeployed } from '@/components/earn/not-deployed';
-import { PayoffDiagram } from '@/components/earn/payoff-diagram';
 import { Positions } from '@/components/earn/positions';
 import { PremiumMarket } from '@/components/earn/premium-market';
-import { SeriesSelector } from '@/components/earn/series-selector';
+import { PricingPanel } from '@/components/earn/pricing-panel';
+import { SeriesStrip } from '@/components/earn/series-strip';
 import { SettlementPanel } from '@/components/earn/settlement-panel';
 import { WriteForm } from '@/components/earn/write-form';
 import { useNow } from '@/hooks/use-now';
@@ -22,8 +38,8 @@ import {
 } from '@/hooks/use-options';
 import { isDeployed, type SeriesKey } from '@/lib/options/config';
 import { compareSeries } from '@/lib/options/series';
-import { DEFAULT_IV, blackScholes, timeToExpiryYears } from '@/lib/pricing/black-scholes';
-import { fixedToUsd, formatTimestamp, formatUsd } from '@/lib/format';
+import { DEFAULT_IV } from '@/lib/pricing/black-scholes';
+import { formatTimestamp, formatUsd } from '@/lib/format';
 
 export default function EarnPage() {
   const nowMs = useNow(1_000);
@@ -52,6 +68,7 @@ export default function EarnPage() {
 
   const active = sorted.find((entry) => entry.definition.key === selected) ?? sorted[0];
   const spotUsd = feed && feed.updates > 0n ? feed.priceUsd : null;
+  const now = nowMs || Date.now();
 
   if (!isDeployed()) {
     return (
@@ -63,146 +80,172 @@ export default function EarnPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-[1280px] px-4 py-8 sm:px-6">
+    // `overflow-x-clip` rather than `hidden`: it stops a stray tooltip giving
+    // the page a horizontal scrollbar without making this a scroll container.
+    <main className="mx-auto w-full max-w-[1440px] space-y-6 overflow-x-clip px-4 py-8 sm:px-6">
       <PageHeading />
 
-      <div className="grid gap-6 lg:grid-cols-[420px_minmax(0,1fr)]">
-        {/* Action panel. First in the DOM so it is also first on mobile. */}
-        <div className="space-y-6">
-          <SeriesSelector
-            entries={sorted}
-            selected={selected}
-            onSelect={setSelected}
+      {/* 1 — pick a series. */}
+      <SeriesStrip
+        entries={sorted}
+        selected={selected}
+        onSelect={setSelected}
+        spotUsd={spotUsd}
+        volatility={volatility}
+        nowMs={now}
+        isLoading={seriesLoading}
+      />
+
+      {/* 2 — write it, price it, sell it. Side by side, one decision. */}
+      {active && (
+        <div className="grid items-start gap-6 xl:grid-cols-3">
+          <WriteForm
+            definition={active.definition}
+            series={active.series}
+            balanceSats={balance?.totalBalance ?? 0n}
             spotUsd={spotUsd}
             volatility={volatility}
-            nowMs={nowMs || Date.now()}
-            isLoading={seriesLoading}
+            nowMs={now}
+            onWritten={() => {
+              void queryClient.invalidateQueries({ queryKey: ['satoshiflow'] });
+              void queryClient.invalidateQueries({ queryKey: ['hashi', 'balance'] });
+            }}
           />
 
-          {active && (
-            <WriteForm
-              definition={active.definition}
-              series={active.series}
-              balanceSats={balance?.totalBalance ?? 0n}
-              spotUsd={spotUsd}
-              volatility={volatility}
-              onVolatilityChange={setVolatility}
-              nowMs={nowMs || Date.now()}
-              onWritten={() => {
-                void queryClient.invalidateQueries({ queryKey: ['satoshiflow'] });
-                void queryClient.invalidateQueries({ queryKey: ['hashi', 'balance'] });
-              }}
-            />
-          )}
-        </div>
+          <PricingPanel
+            symbol={active.definition.symbol}
+            strikeUsd={active.series.strikeUsd}
+            expiryMs={active.series.expiryMs}
+            spotUsd={spotUsd}
+            volatility={volatility}
+            onVolatilityChange={setVolatility}
+            nowMs={now}
+          />
 
-        {/* Context. */}
-        <div className="space-y-6">
-          {active && (
-            <Card>
-              <CardHeader
-                title="Payoff at settlement"
-                description={`Per 1 hBTC of collateral in ${active.definition.symbol}.`}
-              />
-              <div className="px-5 py-4">
-                <PayoffDiagram
-                  spotUsd={spotUsd}
-                  strikeUsd={active.series.strikeUsd}
-                  premiumUsd={
-                    spotUsd
-                      ? Math.max(
-                          0,
-                          // The reference premium at the volatility the writer
-                          // picked, so the diagram and the form agree.
-                          fairPremium(active.series.strikeUsd, spotUsd, active.series.expiryMs, nowMs || Date.now(), volatility),
-                        )
-                      : 0
-                  }
-                />
-              </div>
-            </Card>
-          )}
-
-          {active && (
-            <SettlementPanel
-              definition={active.definition}
-              series={active.series}
-              feed={feed}
-              nowMs={nowMs || Date.now()}
-            />
-          )}
-
-          {active && (
+          <div className="space-y-6">
             <PremiumMarket
               definition={active.definition}
               series={active.series}
               optionBalanceSats={optionBalances.get(active.definition.key) ?? 0n}
               spotUsd={spotUsd}
-              nowMs={nowMs || Date.now()}
+              nowMs={now}
             />
-          )}
-
-          <Positions
-            entries={sorted}
-            writerPositions={positions ?? []}
-            optionBalances={optionBalances}
-            spotUsd={spotUsd}
-            nowMs={nowMs || Date.now()}
-            isLoading={seriesLoading}
-          />
-
-          <Card>
-            <CardHeader
-              title="Vault"
-              description="The collateral behind every series, and where the settlement price comes from."
+            <SettlementPanel
+              definition={active.definition}
+              series={active.series}
+              feed={feed}
+              nowMs={now}
             />
-            <div className="px-5 py-2">
-              <FieldRow label="Collateral held">
-                <Amount sats={vault?.totalBalanceSats ?? 0n} />
-              </FieldRow>
-              <FieldRow
-                label="Owed to writers and holders"
-                hint="Collateral locked and not yet released. The vault holds at least this much, always."
-              >
-                <Amount sats={vault?.obligationsSats ?? 0n} />
-              </FieldRow>
-              <FieldRow
-                label="Unaccounted collateral"
-                hint="Coins in the vault that its own books do not claim to owe. This should always read zero: settlement rounds payouts down and writer deductions up, so dust stays in the pool but stays booked as owed. Anything above zero means collateral arrived through a path that did not account for it."
-              >
-                <Amount sats={vault?.surplusSats ?? 0n} />
-              </FieldRow>
-              <FieldRow label="Settlement price feed" emphasis>
-                <span className="tnum text-[15px]">
-                  {feed && feed.updates > 0n ? formatUsd(feed.priceUsd) : '—'}
-                </span>
-              </FieldRow>
-            </div>
-            <p className="border-line-subtle text-fg-subtle border-t px-5 py-3 text-[12px] leading-4">
-              {feed && feed.updates > 0n ? (
-                <>
-                  Last observation {formatTimestamp(feed.observedAtMs)} from{' '}
-                  <span className="tnum text-fg-muted">{feed.source || 'unknown source'}</span>.
-                </>
-              ) : (
-                <>The price feed has no observation yet. Series cannot settle until it does.</>
-              )}
-              <InfoHint>
-                On testnet the feed is pushed by our own reporter reading Pyth BTC/USD and
-                cross-checking the DeepBook mid. It is a trusted role, and we would rather say so
-                than dress one reporter up as an oracle network.
-              </InfoHint>
-            </p>
-          </Card>
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* 3 — what you are holding, and what backs it. */}
+      <Positions
+        entries={sorted}
+        writerPositions={positions ?? []}
+        optionBalances={optionBalances}
+        spotUsd={spotUsd}
+        nowMs={now}
+        isLoading={seriesLoading}
+      />
+
+      <VaultStrip vault={vault} feed={feed} />
     </main>
+  );
+}
+
+/**
+ * The vault, as a row of figures rather than a card of rows.
+ *
+ * It is reference material — a reader checks it once to confirm the thing is
+ * solvent and then ignores it. It does not deserve the vertical space four
+ * stacked `FieldRow`s were taking.
+ */
+function VaultStrip({
+  vault,
+  feed,
+}: {
+  vault: ReturnType<typeof useVaultSnapshot>['data'];
+  feed: ReturnType<typeof usePriceFeed>['data'];
+}) {
+  const hasObservation = Boolean(feed && feed.updates > 0n);
+
+  return (
+    <Card>
+      <CardHeader
+        title="Vault"
+        description="The collateral behind every series, and where the settlement price comes from."
+      />
+
+      {/* One column on the narrowest screens: a hint icon in a right-hand
+          column sits far enough across that its centred tooltip runs off the
+          viewport and gives the whole page a horizontal scrollbar. */}
+      <dl className="grid grid-cols-1 gap-px sm:grid-cols-2 lg:grid-cols-4">
+        <Figure label="Collateral held">
+          <Amount sats={vault?.totalBalanceSats ?? 0n} />
+        </Figure>
+        <Figure
+          label="Owed to writers and holders"
+          hint="Collateral locked and not yet released. The vault holds at least this much, always."
+        >
+          <Amount sats={vault?.obligationsSats ?? 0n} />
+        </Figure>
+        <Figure
+          label="Unaccounted collateral"
+          hint="Coins in the vault that its own books do not claim to owe. This should always read zero: settlement rounds payouts down and writer deductions up, so dust stays in the pool but stays booked as owed. Anything above zero means collateral arrived through a path that did not account for it."
+        >
+          <Amount sats={vault?.surplusSats ?? 0n} />
+        </Figure>
+        <Figure label="Settlement price feed">
+          <span className="tnum text-[15px]">
+            {hasObservation ? formatUsd(feed!.priceUsd) : '—'}
+          </span>
+        </Figure>
+      </dl>
+
+      <p className="border-line-subtle text-fg-subtle border-t px-5 py-2.5 text-[12px] leading-4">
+        {hasObservation ? (
+          <>
+            Last observation {formatTimestamp(feed!.observedAtMs)} from{' '}
+            <span className="tnum text-fg-muted">{feed!.source || 'unknown source'}</span>.
+          </>
+        ) : (
+          <>The price feed has no observation yet. Series cannot settle until it does.</>
+        )}
+        <InfoHint>
+          On testnet the feed is pushed by our own reporter reading Pyth BTC/USD and cross-checking
+          the DeepBook mid. It is a trusted role, and we would rather say so than dress one reporter
+          up as an oracle network.
+        </InfoHint>
+      </p>
+    </Card>
+  );
+}
+
+function Figure({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="bg-line-subtle/40 px-5 py-3.5">
+      <dt className="text-fg-subtle flex items-center gap-1 text-[12px]">
+        {label}
+        {hint && <InfoHint>{hint}</InfoHint>}
+      </dt>
+      <dd className="mt-1">{children}</dd>
+    </div>
   );
 }
 
 function PageHeading() {
   return (
-    <div className="mb-6">
+    <div>
       <h1 className="text-[28px] leading-[34px] font-semibold tracking-tight">Earn</h1>
       <p className="text-fg-muted mt-1 max-w-2xl text-[14px] leading-5">
         Sell covered calls against your hBTC. Collateral is locked one for one, the option is a real
@@ -211,24 +254,4 @@ function PageHeading() {
       </p>
     </div>
   );
-}
-
-/**
- * The payoff diagram needs the same reference premium the write form quotes,
- * and computing it here keeps the two from drifting when the volatility slider
- * moves.
- */
-function fairPremium(
-  strikeUsd: bigint,
-  spotUsd: bigint,
-  expiryMs: number,
-  nowMs: number,
-  volatility: number,
-): number {
-  return blackScholes({
-    spot: fixedToUsd(spotUsd),
-    strike: fixedToUsd(strikeUsd),
-    timeYears: timeToExpiryYears(expiryMs, nowMs),
-    volatility,
-  }).call;
 }
