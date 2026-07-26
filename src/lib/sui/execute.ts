@@ -6,6 +6,10 @@ import type { Transaction } from '@mysten/sui/transactions';
 import { fromBase64 } from '@mysten/sui/utils';
 import { suiClient } from './client';
 
+const SUI_COIN_TYPE = '0x2::sui::SUI';
+/** Enough to fund anything here, and few enough to keep the transaction small. */
+const MAX_GAS_COINS = 8;
+
 /**
  * The bridge between dapp-kit (which owns the wallet) and our grpc client
  * (which owns everything else).
@@ -27,6 +31,15 @@ import { suiClient } from './client';
  * **Inbound (execute).** dapp-kit returns signed bytes and we submit them
  * ourselves, keeping one submission path and one source of truth for effects
  * and events — which matters because we parse WithdrawalRequested out of it.
+ *
+ * **Gas.** Also ours, and for a reason that only shows up on the second
+ * transaction. Submitting the signed bytes directly means the wallet never
+ * observes the result: dapp-kit 1.1.9 does not call `reportTransactionEffects`,
+ * so nothing tells the wallet its gas coin was just spent. It then signs the
+ * next transaction against the version it still believes in and the node
+ * rejects it with "object … is unavailable for consumption, current version
+ * …". Picking the gas coin here, from a read issued moments before signing,
+ * removes the wallet's stale view from the path entirely.
  */
 export function useExecuteTransaction() {
   const account = useCurrentAccount();
@@ -54,6 +67,32 @@ export function useExecuteTransaction() {
       // Resolution needs to know whose balance to draw from, and dapp-kit only
       // sets the sender later — by which point resolution has already run.
       transaction.setSenderIfNotSet(account.address);
+
+      // Pin the gas coins from a fresh read, unless the caller already chose.
+      // Every SUI coin is offered rather than one: gas smashing consolidates
+      // them, so this both funds the transaction and keeps the account from
+      // fragmenting into dust that later cannot pay for anything.
+      if (!transaction.getData().gasData.payment) {
+        const { objects } = await suiClient.core.listCoins({
+          owner: account.address,
+          coinType: SUI_COIN_TYPE,
+          limit: MAX_GAS_COINS,
+        });
+
+        if (objects.length === 0) {
+          throw new Error(
+            'No SUI in this account to pay for gas. Fund it from the testnet faucet and try again.',
+          );
+        }
+
+        transaction.setGasPayment(
+          objects.map((coin) => ({
+            objectId: coin.objectId,
+            version: coin.version,
+            digest: coin.digest,
+          })),
+        );
+      }
 
       // Serialize against gRPC. Passing a string rather than a Transaction
       // means dapp-kit has nothing left to resolve with its dead JSON-RPC client.
