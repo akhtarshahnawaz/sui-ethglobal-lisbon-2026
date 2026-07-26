@@ -19,6 +19,9 @@ build/
 build/
 *.mv
 
+# Deployment ids, written by scripts/. Per-network facts, not source.
+deployment.*.json
+
 # Env & secrets
 .env
 .env.*

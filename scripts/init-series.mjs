@@ -16,7 +16,16 @@
  * it means republishing the package; see the note in `publish.mjs`.
  */
 import { Transaction } from '@mysten/sui/transactions';
-import { makeClient, makeKeypair, send, arg, requireEnv, usdToFixed, formatUsd } from './lib/sf.mjs';
+import {
+  makeClient,
+  makeKeypair,
+  send,
+  arg,
+  requireEnv,
+  usdToFixed,
+  formatUsd,
+  printEnv,
+} from './lib/sf.mjs';
 
 const PACKAGE = requireEnv('NEXT_PUBLIC_SATOSHIFLOW_PACKAGE');
 const VAULT = requireEnv('NEXT_PUBLIC_SATOSHIFLOW_VAULT');
@@ -96,10 +105,10 @@ for (const series of SERIES) {
   );
 }
 
-console.log('\n─── paste into .env.local ───────────────────────────────────');
-console.log(`NEXT_PUBLIC_SERIES_A=${ids['sfCALL-A']}`);
-console.log(`NEXT_PUBLIC_SERIES_B=${ids['sfCALL-B']}`);
-console.log(`NEXT_PUBLIC_SERIES_C=${ids['sfCALL-C']}`);
-console.log(`NEXT_PUBLIC_SERIES_D=${ids['sfCALL-D']}`);
-console.log('─────────────────────────────────────────────────────────────\n');
+printEnv({
+  NEXT_PUBLIC_SERIES_A: ids['sfCALL-A'],
+  NEXT_PUBLIC_SERIES_B: ids['sfCALL-B'],
+  NEXT_PUBLIC_SERIES_C: ids['sfCALL-C'],
+  NEXT_PUBLIC_SERIES_D: ids['sfCALL-D'],
+});
 console.log('Next: node scripts/report-price.mjs --watch   (nothing can settle without a feed)\n');

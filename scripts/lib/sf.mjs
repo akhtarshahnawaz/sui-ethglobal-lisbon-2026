@@ -6,7 +6,7 @@
  * repo that touches a private key, and it only ever reads one from the
  * environment. Nothing here writes a key anywhere, and no script prints one.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 
@@ -270,9 +270,39 @@ export function formatUsd(fixed) {
   return `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-/** A block of `KEY=value` lines, ready to paste into `.env.local`. */
+/**
+ * A block of `KEY=value` lines, ready to paste into `.env.local` — and the
+ * same ids written to `deployment.<network>.json` so they survive the terminal.
+ *
+ * Printing was the only record these scripts kept, which meant a deployment
+ * existed solely in a scroll buffer. That is not recoverable: a shared object's
+ * id cannot be looked up by type, testnet fullnodes no longer serve JSON-RPC or
+ * GraphQL, and the gRPC surface has no event query — so ids lost to a closed
+ * terminal are lost while the objects themselves stay live on chain forever.
+ *
+ * Merged rather than overwritten, because the ids arrive across several scripts.
+ * Gitignored along with the rest of `deployment.*`, since these are per-network
+ * facts about a deployment rather than anything to commit.
+ */
 export function printEnv(entries) {
   console.log('\n─── paste into .env.local ───────────────────────────────────');
   for (const [key, value] of Object.entries(entries)) console.log(`${key}=${value}`);
-  console.log('─────────────────────────────────────────────────────────────\n');
+  console.log('─────────────────────────────────────────────────────────────');
+
+  const path = `deployment.${NETWORK}.json`;
+  let existing = {};
+  try {
+    existing = JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    // First write, or a file we cannot parse — either way the new ids win.
+  }
+
+  const merged = { ...existing, ...entries, updatedAt: new Date().toISOString() };
+  try {
+    writeFileSync(path, `${JSON.stringify(merged, null, 2)}\n`);
+    console.log(`also written to ${path}\n`);
+  } catch (error) {
+    // Never fail a deployment over bookkeeping — the ids are on screen above.
+    console.error(`  (could not write ${path}: ${error.message})\n`);
+  }
 }
