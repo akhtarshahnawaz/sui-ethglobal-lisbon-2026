@@ -2,7 +2,7 @@
  * Market-maker for an option series' premium book.
  *
  * Run:
- *   SUI_SECRET_KEY=<wallet 2> node scripts/seed-orderbook.mjs --series A --spread 0.15
+ *   SUI_SECRET_KEY=<wallet 2> node scripts/seed-orderbook.mjs --marker 01 --spread 0.15
  *
  * ## Say this out loud in the demo
  *

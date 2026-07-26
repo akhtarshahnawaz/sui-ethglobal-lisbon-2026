@@ -335,6 +335,7 @@ export async function readRegistry(): Promise<SeriesDefinition[]> {
         coinType: typeName(entry?.coin_type),
         objectId: str(entry?.series_id),
         poolId: optionId(entry?.pool_id),
+        strikeUsd: u64(entry?.strike_usd),
         expiryMs: Number(u64(entry?.expiry_ms)),
         symbol: str(entry?.symbol),
       }),

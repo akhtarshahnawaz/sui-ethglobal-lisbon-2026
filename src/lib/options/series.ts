@@ -159,7 +159,13 @@ export function intrinsicSats(units: bigint, strikeUsd: bigint, spotUsd: bigint)
   return payoutForSats(units, strikeUsd, spotUsd);
 }
 
-/** Sorting for the series selector: live first, soonest expiry first. */
+/**
+ * Sorting for the series strip: live first, then soonest expiry.
+ *
+ * Creation order is meaningless here — markers are handed out lowest-free-first
+ * and get re-armed, so marker 02 can expire long after marker 09. Expiry is the
+ * only ordering a reader can reason about.
+ */
 export function compareSeries(a: OnChainSeries, b: OnChainSeries, nowMs: number): number {
   const rank = (series: OnChainSeries) => (seriesPhase(series, nowMs) === 'live' ? 0 : 1);
   const byPhase = rank(a) - rank(b);

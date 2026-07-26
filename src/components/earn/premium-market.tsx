@@ -99,8 +99,9 @@ export function PremiumMarket({
           <p className="text-fg text-[13px] font-medium">No order book for this series yet</p>
           <p className="text-fg-muted mx-auto mt-1 max-w-sm text-[12px] leading-5">
             Creating a DeepBook pool costs 500 DEEP. Run{' '}
-            <span className="tnum text-fg-muted">scripts/create-pool.mjs</span> for this series,
-            then set its pool id in <span className="tnum text-fg-muted">.env.local</span>.
+            <span className="tnum text-fg-muted">scripts/create-pool.mjs --marker {definition.key}</span>{' '}
+            once the operator account holds 500 DEEP, and the pool records itself in the registry.
+            Nothing needs to go in <span className="tnum text-fg-muted">.env.local</span>.
           </p>
         </div>
       </Card>

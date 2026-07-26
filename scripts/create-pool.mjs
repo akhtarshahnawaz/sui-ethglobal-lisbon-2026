@@ -33,22 +33,17 @@ const HBTC_TYPE =
   '0xfcea10cadbb553c4874201584abf68771592678952efd957b2e82c010c7f4360::btc::BTC';
 const HASHI_PACKAGE = HBTC_TYPE.split('::')[0];
 
-const seriesKey = arg('series');
 const markerKey = arg('marker');
 const hbtcSpot = process.argv.includes('--hbtc-spot');
 
-if (!seriesKey && !markerKey && !hbtcSpot) {
+if (!markerKey && !hbtcSpot) {
   console.error(
     'Pass one of:\n' +
-      '  --marker 01      a dynamically created series (create-series.mjs)\n' +
-      '  --series A|B|C|D one of the four fixed series (init-series.mjs)\n' +
-      '  --hbtc-spot      the hBTC/DBUSDC market\n',
+      '  --marker 01   the premium market for that series\n' +
+      '  --hbtc-spot   the hBTC/DBUSDC market\n',
   );
   process.exit(1);
 }
-
-const MODULES = { A: 'sf_call_a', B: 'sf_call_b', C: 'sf_call_c', D: 'sf_call_d' };
-const WITNESSES = { A: 'SF_CALL_A', B: 'SF_CALL_B', C: 'SF_CALL_C', D: 'SF_CALL_D' };
 
 const keypair = makeKeypair();
 const address = keypair.toSuiAddress();
@@ -69,19 +64,6 @@ if (hbtcSpot) {
   coins[baseKey] = {
     address: packageId,
     type: `${packageId}::markers::SF_${label}`,
-    scalar: 1e8,
-  };
-} else {
-  const packageId = requireEnv('NEXT_PUBLIC_SATOSHIFLOW_PACKAGE');
-  const key = seriesKey.toUpperCase();
-  if (!MODULES[key]) {
-    console.error(`Unknown series "${seriesKey}". Use A, B, C or D.`);
-    process.exit(1);
-  }
-  baseKey = `SFCALL_${key}`;
-  coins[baseKey] = {
-    address: packageId,
-    type: `${packageId}::${MODULES[key]}::${WITNESSES[key]}`,
     scalar: 1e8,
   };
 }
@@ -131,12 +113,8 @@ if (markerKey) {
   await send(client, registerTx, keypair, `record pool on SF_${label}`);
   console.log(`\n  pool ${poolId} recorded in the registry. Nothing to paste.\n`);
 } else {
-  const envKey = hbtcSpot
-    ? 'NEXT_PUBLIC_POOL_HBTC_DBUSDC'
-    : `NEXT_PUBLIC_POOL_SERIES_${seriesKey.toUpperCase()}`;
-
+  // The hBTC spot market has no registry entry to record itself in.
   console.log('\n─── paste into .env.local ───────────────────────────────────');
-  console.log(`${envKey}=${poolId}`);
-  console.log('─────────────────────────────────────────────────────────────');
-  console.log('\nAlso record it in plan/02-technical-reference.md §4.\n');
+  console.log(`NEXT_PUBLIC_POOL_HBTC_DBUSDC=${poolId}`);
+  console.log('─────────────────────────────────────────────────────────────\n');
 }

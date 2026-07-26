@@ -50,8 +50,10 @@ export type SeriesKey = string;
 
 export interface SeriesDefinition {
   key: SeriesKey;
-  /** Ticker as rendered everywhere in the UI. */
+  /** The on-chain coin symbol, e.g. `sfCALL-07`. Identity, not a description. */
   symbol: string;
+  /** What the series *is*: strike and expiry, for headings and selectors. */
+  label: string;
   /** One line, plain language, for the series strip. */
   tenor: string;
   /** Fully-qualified option coin type, exactly as the registry recorded it. */
@@ -116,12 +118,15 @@ export function definitionFromEntry({
   coinType,
   objectId,
   poolId,
+  strikeUsd,
   expiryMs,
   symbol,
 }: {
   coinType: string;
   objectId: string;
   poolId: string;
+  /** USD, 2-dp fixed point. */
+  strikeUsd: bigint;
   expiryMs: number;
   symbol: string;
 }): SeriesDefinition {
@@ -129,12 +134,32 @@ export function definitionFromEntry({
   return {
     key,
     symbol: symbol || `sfCALL-${key}`,
+    label: describeSeries(strikeUsd, expiryMs),
     tenor: describeTenor(expiryMs),
     coinType,
     objectId,
     poolId,
     poolKey: `SFCALL_${key}_DBUSDC`,
   };
+}
+
+/**
+ * What the series is, in the form an options desk would say it.
+ *
+ * `sfCALL-07` is an identifier — it says which coin type, and nothing about
+ * the contract. Two series a marker apart can be a week and ten thousand
+ * dollars apart, and a list of markers gives a reader no way to tell. The
+ * strike and the expiry are the series; the marker is just its name.
+ */
+function describeSeries(strikeUsd: bigint, expiryMs: number): string {
+  const strike = Math.round(Number(strikeUsd) / 100).toLocaleString('en-US');
+  const when = new Date(expiryMs).toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return `BTC $${strike} · ${when}`;
 }
 
 /** A tenor a reader can scan, from an absolute expiry. */

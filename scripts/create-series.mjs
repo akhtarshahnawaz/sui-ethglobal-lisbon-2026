@@ -29,6 +29,8 @@
  * instead of consuming a new marker — see `rearm-series.mjs` — which is what
  * keeps thirty-two a limit on concurrent series rather than on total ones.
  */
+import { execFileSync } from 'node:child_process';
+import { testnetCoins } from '@mysten/deepbook-v3';
 import { Transaction } from '@mysten/sui/transactions';
 import { makeClient, makeKeypair, send, arg, requireEnv, usdToFixed, formatUsd } from './lib/sf.mjs';
 
@@ -44,6 +46,10 @@ const HBTC =
 const COIN_REGISTRY = '0xc';
 const CLOCK = '0x6';
 const MARKER_COUNT = 32;
+/** DeepBook charges this to open a permissionless pool. DEEP has six decimals. */
+const POOL_COST_DEEP = 500_000_000n;
+/** From the SDK rather than hardcoded — the mainnet and testnet types differ. */
+const DEEP_TYPE = testnetCoins.DEEP.type;
 
 const minutes = arg('minutes');
 const days = arg('days');
@@ -138,8 +144,45 @@ const seriesId = result.createdOne('::covered_call::Series<');
 console.log(`\n  series    ${seriesId}`);
 console.log(`  type      ${coinType}\n`);
 console.log('The registry now lists it. Nothing needs to go into .env.local.\n');
-console.log(`Next: node scripts/report-price.mjs --watch   (nothing can settle without a feed)`);
-console.log(`      node scripts/create-pool.mjs --marker ${markerLabel}   (500 DEEP, ~4.5 SUI)\n`);
+
+// A series without a market is an option nobody can sell, so try for one — but
+// a pool costs 500 DEEP, and not having it is a reason to say so rather than a
+// reason to have failed. The series is already created and safe either way.
+await maybeCreatePool();
+
+console.log(`Next: node scripts/report-price.mjs --watch   (nothing can settle without a feed)\n`);
+
+async function maybeCreatePool() {
+  if (process.argv.includes('--no-pool')) return;
+
+  let deep = 0n;
+  try {
+    const { balance } = await client.core.getBalance({ owner: sender, coinType: DEEP_TYPE });
+    deep = BigInt(balance.balance);
+  } catch {
+    // Never having held DEEP reads as an error on some nodes rather than zero.
+  }
+
+  const whole = Number(deep) / 1e6;
+  if (deep < POOL_COST_DEEP) {
+    console.log(`No premium market: a DeepBook pool costs 500 DEEP and this account holds ${whole.toFixed(2)}.`);
+    console.log(`  Get some:  node scripts/seed-deep.mjs --sui 6      (500 DEEP is about 4.5 SUI)`);
+    console.log(`  Then:      node scripts/create-pool.mjs --marker ${markerLabel}\n`);
+    return;
+  }
+
+  console.log(`Holding ${whole.toFixed(2)} DEEP — creating the premium market.\n`);
+  try {
+    execFileSync(process.execPath, ['scripts/create-pool.mjs', '--marker', markerLabel], {
+      stdio: 'inherit',
+    });
+  } catch {
+    console.error(
+      `\n✗ the series exists but its pool could not be created.\n` +
+        `  Re-run: node scripts/create-pool.mjs --marker ${markerLabel}\n`,
+    );
+  }
+}
 
 /** Spot from the settlement feed, which is the price everything else uses. */
 async function spotFromFeed() {

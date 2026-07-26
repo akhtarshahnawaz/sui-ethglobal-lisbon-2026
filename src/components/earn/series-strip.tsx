@@ -91,19 +91,17 @@ export function SeriesStrip({
                       : 'border-line bg-surface-2 hover:bg-hover hover:border-line-strong',
                   )}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-fg truncate text-[14px] font-medium">{definition.symbol}</p>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-fg text-[14px] leading-5 font-medium">{definition.label}</p>
                     <StatusPill tone={phase.tone} pulse={state.phase === 'live'}>
                       {phase.label}
                     </StatusPill>
                   </div>
-                  <p className="text-fg-muted mt-0.5 text-[12px]">{definition.tenor}</p>
+                  <p className="text-fg-subtle mt-0.5 text-[11px]">
+                    {definition.symbol} · {definition.tenor}
+                  </p>
 
                   <dl className="mt-2 space-y-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <dt className="text-fg-subtle text-[11px]">Strike</dt>
-                      <dd className="tnum text-fg text-[13px]">{formatUsd(series.strikeUsd)}</dd>
-                    </div>
                     <div className="flex items-baseline justify-between gap-2">
                       <dt className="text-fg-subtle text-[11px]">
                         {state.phase === 'live' ? 'Expires in' : 'Expired'}
