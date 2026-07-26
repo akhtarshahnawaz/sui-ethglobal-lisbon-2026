@@ -38,6 +38,7 @@ import { useExecuteTransaction } from '@/lib/sui/execute';
 const ADMIN_CAP_ID = process.env.NEXT_PUBLIC_SATOSHIFLOW_ADMIN_CAP ?? '';
 
 const TENORS = [
+  { label: '1 min', ms: 60_000 },
   { label: '5 min', ms: 5 * 60_000 },
   { label: '15 min', ms: 15 * 60_000 },
   { label: '1 hour', ms: 60 * 60_000 },
@@ -58,8 +59,12 @@ export function CreateSeriesForm({
   const queryClient = useQueryClient();
   const { execute, isPending } = useExecuteTransaction();
 
-  const [tenorMs, setTenorMs] = useState(TENORS[0]!.ms);
+  const [tenorMs, setTenorMs] = useState(5 * 60_000);
   const [sigmas, setSigmas] = useState(1);
+  // A strike typed in dollars wins over the sigma slider. Sigmas are the right
+  // default because they scale with the tenor, but "the round number just above
+  // spot" is a thing a person wants to demo and cannot express in sigmas.
+  const [strikeInput, setStrikeInput] = useState('');
   const [error, setError] = useState<NormalisedError | null>(null);
 
   const isAdmin =
@@ -69,11 +74,14 @@ export function CreateSeriesForm({
 
   const marker = useMemo(() => firstFreeMarker(series), [series]);
 
+  const typedStrike = Number(strikeInput.replace(/[,\s$]/g, ''));
+  const usingTypedStrike = strikeInput.trim() !== '' && Number.isFinite(typedStrike) && typedStrike > 0;
+
   const { strikeUsd, premium } = useMemo(() => {
     if (spotUsd === null || spotUsd <= 0n) return { strikeUsd: null, premium: null };
     const spot = Number(spotUsd) / 100;
     const years = tenorMs / YEAR_MS;
-    const strike = spot * Math.exp(sigmas * 0.5 * Math.sqrt(years));
+    const strike = usingTypedStrike ? typedStrike : spot * Math.exp(sigmas * 0.5 * Math.sqrt(years));
     const quote = blackScholes({
       spot,
       strike,
@@ -81,7 +89,7 @@ export function CreateSeriesForm({
       volatility: 0.5,
     });
     return { strikeUsd: strike, premium: quote.call };
-  }, [spotUsd, tenorMs, sigmas]);
+  }, [spotUsd, tenorMs, sigmas, usingTypedStrike, typedStrike]);
 
   if (!isAdmin) return null;
 
@@ -154,8 +162,43 @@ export function CreateSeriesForm({
             step={1}
             value={Math.round(sigmas * 10)}
             onChange={(event) => setSigmas(Number(event.target.value) / 10)}
-            className="accent-accent mt-2 w-full"
+            disabled={usingTypedStrike}
+            className="accent-accent mt-2 w-full disabled:opacity-40"
           />
+        </div>
+
+        <div>
+          <div className="mb-1.5 flex items-baseline justify-between">
+            <label htmlFor="strike-override" className="text-fg-muted text-[13px] font-medium">
+              Or set the strike directly
+            </label>
+            {usingTypedStrike && (
+              <button
+                type="button"
+                onClick={() => setStrikeInput('')}
+                className="text-accent hover:text-accent-hover text-[12px] font-medium"
+              >
+                Back to sigmas
+              </button>
+            )}
+          </div>
+          <div className="border-line bg-well flex items-center rounded-md border px-3">
+            <span className="text-fg-muted mr-2 text-[13px]">$</span>
+            <input
+              id="strike-override"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder={spotUsd ? (Number(spotUsd) / 100).toFixed(0) : '0'}
+              value={strikeInput}
+              onChange={(event) => setStrikeInput(event.target.value)}
+              className="tnum text-fg placeholder:text-fg-subtle h-10 min-w-0 flex-1 bg-transparent text-right text-[15px] outline-none"
+            />
+          </div>
+          <p className="text-fg-subtle mt-1.5 text-[12px] leading-4">
+            {usingTypedStrike
+              ? 'Using the strike above. The sigma slider is ignored while this is set.'
+              : 'Leave empty to place the strike from the sigma slider.'}
+          </p>
         </div>
 
         <div className="border-line-subtle border-t pt-2">
@@ -164,7 +207,7 @@ export function CreateSeriesForm({
               {marker ? `SF_${marker}` : `all ${MARKER_COUNT} in use`}
             </span>
           </FieldRow>
-          <FieldRow label="Strike">
+          <FieldRow label={usingTypedStrike ? 'Strike (set directly)' : 'Strike'}>
             <span className="tnum text-[15px]">
               {strikeUsd === null ? '—' : formatUsd(usdToFixed(strikeUsd))}
             </span>

@@ -117,23 +117,15 @@ export function Positions({
   }
 
   return (
-    <Card>
-      <CardHeader
-        title="Your positions"
-        description="Collateral you have locked, and option tokens you hold."
-      />
-
-      {error && (
-        <div className="px-5 pt-4">
-          <ErrorNotice error={error} onDismiss={() => setError(null)} />
-        </div>
-      )}
+    <div className="space-y-6">
+      {error && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
 
       {writerPositions.length > 0 && (
-        <section>
-          <h3 className="text-fg-subtle border-line-subtle border-b px-5 py-2 text-[11px] tracking-wide uppercase">
-            Written — collateral locked
-          </h3>
+        <Card>
+          <CardHeader
+            title="Written"
+            description="Calls you sold. Your hBTC is locked as collateral until the series settles and you reclaim it."
+          />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px]">
               <thead>
@@ -217,14 +209,15 @@ export function Positions({
               </tbody>
             </table>
           </div>
-        </section>
+        </Card>
       )}
 
       {holderRows.length > 0 && (
-        <section>
-          <h3 className="text-fg-subtle border-line-subtle border-y px-5 py-2 text-[11px] tracking-wide uppercase">
-            Held — option tokens
-          </h3>
+        <Card>
+          <CardHeader
+            title="Held"
+            description="Option tokens you own. After settlement these are exercised for whatever they are worth."
+          />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px]">
               <thead>
@@ -307,9 +300,9 @@ export function Positions({
               </tbody>
             </table>
           </div>
-        </section>
+        </Card>
       )}
-    </Card>
+    </div>
   );
 }
 
