@@ -43,6 +43,19 @@ export function DepositProgress({ digest }: { digest: string }) {
   // it as satisfied even if the mempool read is lagging or unavailable.
   const confirmationsMet = approvedAt !== null || confirmations >= threshold;
 
+  /**
+   * Signet has no record of the transaction this deposit was recorded against.
+   *
+   * A recorded deposit names one specific txid, and that txid can stop existing:
+   * record an unconfirmed transaction, watch it get replaced, and the request on
+   * Sui now points at something that will never appear in a block. The committee
+   * will never approve it and the request will expire on its own.
+   *
+   * Approval proves the committee found the transaction, so it overrides this —
+   * only an unapproved deposit can be chasing a ghost.
+   */
+  const vanished = approvedAt === null && btc?.known === false;
+
   const steps: Step[] = [
     {
       key: 'recorded',
@@ -56,8 +69,17 @@ export function DepositProgress({ digest }: { digest: string }) {
       // Tense tracks state. A step titled "Confirming" with a tick beside it
       // reads as still running no matter what the icon says, and the icon is
       // the thing people check last.
-      title: confirmationsMet ? 'Confirmed on Bitcoin' : 'Confirming on Bitcoin',
-      detail: confirmationsMet ? (
+      title: vanished
+        ? 'Transaction not found on Bitcoin'
+        : confirmationsMet
+          ? 'Confirmed on Bitcoin'
+          : 'Confirming on Bitcoin',
+      detail: vanished ? (
+        <>
+          Signet has no record of this transaction — it never made it into a block. This deposit
+          cannot be confirmed and will expire.
+        </>
+      ) : confirmationsMet ? (
         btc ? (
           <>
             <span className="tnum">{confirmations}</span> confirmations — threshold of{' '}
@@ -75,7 +97,7 @@ export function DepositProgress({ digest }: { digest: string }) {
       ) : (
         `Waiting for ${threshold} signet confirmations.`
       ),
-      state: expired ? 'failed' : confirmationsMet ? 'done' : 'active',
+      state: expired || vanished ? 'failed' : confirmationsMet ? 'done' : 'active',
       timestampMs: null,
     },
     {
@@ -131,10 +153,20 @@ export function DepositProgress({ digest }: { digest: string }) {
   return (
     <Card>
       <CardHeader
-        title={minted ? 'Deposit complete' : expired ? 'Deposit expired' : 'Deposit in progress'}
+        title={
+          minted
+            ? 'Deposit complete'
+            : expired
+              ? 'Deposit expired'
+              : vanished
+                ? 'Deposit cannot complete'
+                : 'Deposit in progress'
+        }
         description={
           minted ? (
             'Complete — hBTC is in your wallet.'
+          ) : vanished ? (
+            'Recorded against a transaction that is not on signet'
           ) : recordedAt ? (
             <>
               Recorded <Elapsed since={recordedAt} /> ago
@@ -146,6 +178,8 @@ export function DepositProgress({ digest }: { digest: string }) {
         action={
           expired ? (
             <StatusPill tone="danger">Expired</StatusPill>
+          ) : vanished ? (
+            <StatusPill tone="danger">Not on Bitcoin</StatusPill>
           ) : minted ? (
             <StatusPill tone="success">Complete</StatusPill>
           ) : (
@@ -176,6 +210,15 @@ export function DepositProgress({ digest }: { digest: string }) {
           <p className="text-fg-muted py-4 text-[13px]">Locating this deposit…</p>
         ) : (
           <Lifecycle steps={steps} />
+        )}
+
+        {vanished && (
+          <p className="text-fg-muted mt-4 text-[12px] leading-4">
+            This usually means the transaction was replaced before it confirmed — common with signet
+            faucet payouts, which get rebuilt and rebroadcast under a new txid. Nothing was lost:
+            your Bitcoin is whatever actually landed at your deposit address, and it is still listed
+            under Detected transactions above, still recordable. This request will expire on its own.
+          </p>
         )}
 
         {expired && (

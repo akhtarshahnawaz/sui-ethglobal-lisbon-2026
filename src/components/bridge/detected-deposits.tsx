@@ -253,6 +253,13 @@ function DepositRow({
               <CheckCircle2 className="size-3" />
               {group.confirmations} confirmations
             </StatusPill>
+          ) : group.confirmations === 0 ? (
+            // Not "0 / 6 confirmations". A transaction still in the mempool is
+            // not early, it is provisional — it can be replaced and stop
+            // existing, and the pill is the only thing most people read.
+            <StatusPill tone="pending" pulse>
+              Unconfirmed — still in the mempool
+            </StatusPill>
           ) : (
             <StatusPill tone="pending" pulse>
               {group.confirmations} / {threshold} confirmations
@@ -276,12 +283,27 @@ function DepositRow({
         deliberately do NOT gate submission on reaching the threshold — the
         committee waits for confirmations itself. Recording early just starts
         the clock sooner.
+
+        Zero confirmations is the one case where that advice stops being true.
+        A transaction in the mempool can still be replaced, and a deposit
+        recorded against a replaced transaction names a txid that will never
+        appear in a block: the committee never approves it, and the request sits
+        at "0 of 6" until it expires. Signet faucets do exactly this, which is
+        how a real deposit was lost to an hour of silent waiting.
       */}
-      {!group.alreadyUsed && !recordedDigest && group.confirmations < threshold && (
-        <p className="text-fg-subtle mt-3 text-[12px] leading-4">
-          You can record this now — the committee waits for the remaining confirmations itself.
-        </p>
-      )}
+      {!group.alreadyUsed &&
+        !recordedDigest &&
+        (group.confirmations === 0 ? (
+          <p className="text-fg-subtle mt-3 text-[12px] leading-4">
+            Still unconfirmed. Recording now works, but if this transaction is replaced before it
+            confirms — faucet payouts often are — the deposit will name a transaction that never
+            lands, and it will expire. Waiting for one confirmation avoids that.
+          </p>
+        ) : group.confirmations < threshold ? (
+          <p className="text-fg-subtle mt-3 text-[12px] leading-4">
+            You can record this now — the committee waits for the remaining confirmations itself.
+          </p>
+        ) : null)}
 
       {recordedDigest && !group.alreadyUsed && (
         <p className="text-fg-subtle mt-3 text-[12px] leading-4">

@@ -149,8 +149,25 @@ export function useTransactionHistory() {
  * that was sitting on-chain the whole time and fully queryable. The button to
  * record it went live again, inviting a duplicate.
  *
- * localStorage now only covers the short window between submitting and the
- * indexer picking the deposit up, which is the job it was always meant to do.
+ * The chain half of that has a hole we do not control, and it is worth naming
+ * precisely rather than discovering it again from a bug report. A deposit that
+ * is RECORDED BUT NOT YET APPROVED is not queryable on Sui testnet at all:
+ *
+ *   - `user_requests` only receives a request id once it has been processed,
+ *     so the bag read that backs `transactionHistory` cannot see it (verified
+ *     against live pending requests — none appear in their sender's bag)
+ *   - the SDK's fallback for exactly this gap is a GraphQL events query, and
+ *     every Sui testnet GraphQL endpoint is gone: fullnode.testnet.sui.io
+ *     /graphql answers 404 and sui-testnet.mystenlabs.com no longer resolves.
+ *     The SDK swallows that failure in a bare `catch {}`
+ *   - JSON-RPC `suix_queryTransactionBlocks` / `suix_queryEvents` also 404
+ *   - `findUsedUtxos` reports the UTXO as unused until the committee approves
+ *
+ * So for the ~30-90 minutes between recording and approval, localStorage is not
+ * an optimisation, it is the only record. Clearing site data in that window
+ * genuinely loses the Sui digest, and nothing here can recover it. Everything
+ * else — the deposit itself, its confirmations, whether it has been bridged —
+ * is still read live from Bitcoin and Sui and survives fine.
  */
 export function useRecordedDeposits() {
   const account = useCurrentAccount();

@@ -47,6 +47,31 @@ export interface TxConfirmations {
   confirmed: boolean;
   confirmations: number;
   blockTimeMs: number | null;
+  /**
+   * False when signet has no record of this transaction at all — it was never
+   * broadcast, or it was replaced and dropped out of the mempool.
+   */
+  known: boolean;
+}
+
+/**
+ * Does signet have any record of this transaction?
+ *
+ * `tx/{txid}/status` answers `200 {"confirmed":false}` for a transaction it has
+ * never heard of — byte-for-byte the same response as a genuine zero-conf read.
+ * Only the full `tx/{txid}` endpoint tells them apart, by returning 404.
+ *
+ * Without this probe a deposit recorded against a transaction that never made
+ * it into a block reads as "0 of 6 confirmations" forever, and there is nothing
+ * anywhere in the UI to distinguish "still early" from "this will never arrive".
+ * That is not hypothetical — it is what sent a real deposit into a silent
+ * hour-long wait that could only end in expiry.
+ */
+async function txExists(txid: string): Promise<boolean> {
+  const response = await fetch(`/api/btc/tx/${txid}`, { headers: { Accept: 'application/json' } });
+  if (response.status === 404) return false;
+  if (!response.ok) throw new Error(`Bitcoin API returned ${response.status}`);
+  return true;
 }
 
 /**
@@ -70,12 +95,22 @@ export async function fetchTxConfirmations(txid: string): Promise<TxConfirmation
   ]);
 
   const height = status.block_height;
+  if (status.confirmed && typeof height === 'number') {
+    return {
+      confirmed: true,
+      known: true,
+      // A transaction in the tip block has 1 confirmation, not 0.
+      confirmations: Math.max(0, tip - height + 1),
+      blockTimeMs: status.block_time ? status.block_time * 1000 : null,
+    };
+  }
+
+  // Unconfirmed and unknown are the same response, so we have to ask again.
   return {
-    confirmed: Boolean(status.confirmed),
-    // A transaction in the tip block has 1 confirmation, not 0.
-    confirmations:
-      status.confirmed && typeof height === 'number' ? Math.max(0, tip - height + 1) : 0,
-    blockTimeMs: status.block_time ? status.block_time * 1000 : null,
+    confirmed: false,
+    known: await txExists(clean),
+    confirmations: 0,
+    blockTimeMs: null,
   };
 }
 
@@ -110,8 +145,18 @@ export async function fetchDepositCandidates(address: string): Promise<DepositCa
       };
     })
     .sort((a, b) => {
-      // Unconfirmed first (they are the ones the user is watching), then newest.
-      if (a.confirmations !== b.confirmations) return a.confirmations - b.confirmations;
+      /**
+       * Confirmed first, newest confirmed at the top; anything still in the
+       * mempool goes last.
+       *
+       * This used to be the other way round — unconfirmed first, on the theory
+       * that a brand-new transaction is the one you are watching. It is also the
+       * one that can still be replaced, and putting it at the top of a list whose
+       * primary action is "Record deposit" is how a signet faucet's replaced
+       * payout gets recorded instead of the confirmed transaction sitting right
+       * below it. The default click must land on the safe row.
+       */
+      if (a.confirmed !== b.confirmed) return a.confirmed ? -1 : 1;
       return (b.blockTimeMs ?? 0) - (a.blockTimeMs ?? 0);
     });
 }
