@@ -14,16 +14,17 @@
  *
  *   node scripts/publish.mjs --package 0x…
  *
- * ## Re-arming the short-tenor series
+ * ## This is no longer the only way to get a series
  *
- * The plan called for a `redeploy-series-a` script. It cannot exist. Each
- * series' `TreasuryCap` is consumed into its shared `Series` object at
- * initialisation, and a coin type can only be created once by its module's
- * one-time witness — so a second `Series<BTC, SF_CALL_A>` is not constructible
- * without publishing the package again. Re-arming series A therefore means
- * re-running this script and `init-series.mjs`, which is why the whole
- * publish-and-initialise path is two commands rather than a hand-rolled
- * sequence of CLI calls.
+ * It used to be. A coin type could only be created by its module's one-time
+ * witness, so a new series meant a new module and a new publish — which is why
+ * the four `sf_call_*` modules exist and why they are initialised together by
+ * `init-series.mjs`.
+ *
+ * `create-series.mjs` is the current path: it mints a currency against a free
+ * marker and registers the series, on demand, without publishing anything. The
+ * four fixed series are kept because the app still reads them from
+ * `.env.local`; once it reads the registry instead, they become redundant.
  */
 import { execFileSync } from 'node:child_process';
 import { Transaction } from '@mysten/sui/transactions';
@@ -105,9 +106,9 @@ if (EXISTING_PACKAGE) {
   oracleCap = published.createdOne('::oracle::OracleCap');
 }
 
-// Second transaction: create the shared vault and the shared price feed. Both
-// need capabilities that only exist once the package's `init` functions have
-// run, so this cannot be folded into the publish.
+// Second transaction: create the shared vault, price feed and series registry.
+// All three need capabilities that only exist once the package's `init`
+// functions have run, so this cannot be folded into the publish.
 const setupTx = new Transaction();
 
 setupTx.moveCall({
@@ -125,19 +126,31 @@ setupTx.moveCall({
   ],
 });
 
-const setup = await send(client, setupTx, keypair, 'create vault + price feed');
+// The registry is what makes the live series set a fact on chain rather than a
+// row of environment variables, so it is created with everything else — a
+// deployment without one can only ever have the series its config was edited
+// to know about.
+setupTx.moveCall({
+  target: `${packageId}::registry::create`,
+  arguments: [setupTx.object(adminCap)],
+});
+
+const setup = await send(client, setupTx, keypair, 'create vault + price feed + registry');
 const vaultId = setup.createdOne('::vault::Vault<');
 const feedId = setup.createdOne('::oracle::PriceFeed');
+const registryId = setup.createdOne('::registry::Registry');
 
 printEnv({
   NEXT_PUBLIC_SATOSHIFLOW_PACKAGE: packageId,
   NEXT_PUBLIC_SATOSHIFLOW_VAULT: vaultId,
   NEXT_PUBLIC_SATOSHIFLOW_PRICE_FEED: feedId,
+  NEXT_PUBLIC_SATOSHIFLOW_REGISTRY: registryId,
   SATOSHIFLOW_ADMIN_CAP: adminCap,
   SATOSHIFLOW_ORACLE_CAP: oracleCap,
 });
 
-console.log('Next: node scripts/init-series.mjs --spot <live BTC price>\n');
+console.log('Next: node scripts/init-series.mjs --spot <live BTC price>');
+console.log('  or: node scripts/create-series.mjs --minutes 10   (one series, on demand)\n');
 
 /** hBTC on Sui testnet. Overridable for a local Hashi deployment. */
 function hbtcType() {

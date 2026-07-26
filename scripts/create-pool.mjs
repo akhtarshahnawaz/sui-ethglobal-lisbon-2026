@@ -34,10 +34,16 @@ const HBTC_TYPE =
 const HASHI_PACKAGE = HBTC_TYPE.split('::')[0];
 
 const seriesKey = arg('series');
+const markerKey = arg('marker');
 const hbtcSpot = process.argv.includes('--hbtc-spot');
 
-if (!seriesKey && !hbtcSpot) {
-  console.error('Pass --series A|B|C|D, or --hbtc-spot for the hBTC/DBUSDC market.');
+if (!seriesKey && !markerKey && !hbtcSpot) {
+  console.error(
+    'Pass one of:\n' +
+      '  --marker 01      a dynamically created series (create-series.mjs)\n' +
+      '  --series A|B|C|D one of the four fixed series (init-series.mjs)\n' +
+      '  --hbtc-spot      the hBTC/DBUSDC market\n',
+  );
   process.exit(1);
 }
 
@@ -53,6 +59,18 @@ let coins = { ...testnetCoins };
 if (hbtcSpot) {
   baseKey = 'HBTC';
   coins.HBTC = { address: HASHI_PACKAGE, type: HBTC_TYPE, scalar: 1e8 };
+} else if (markerKey) {
+  // A marker series: the coin type is derived from the marker number rather
+  // than from a per-series module, and the pool outlives any one arm of it —
+  // re-arming keeps the type, so this 500 DEEP is paid once ever.
+  const packageId = requireEnv('NEXT_PUBLIC_SATOSHIFLOW_PACKAGE');
+  const label = String(markerKey).padStart(2, '0');
+  baseKey = `SFCALL_${label}`;
+  coins[baseKey] = {
+    address: packageId,
+    type: `${packageId}::markers::SF_${label}`,
+    scalar: 1e8,
+  };
 } else {
   const packageId = requireEnv('NEXT_PUBLIC_SATOSHIFLOW_PACKAGE');
   const key = seriesKey.toUpperCase();
@@ -97,9 +115,28 @@ tx.add(
 const result = await send(client, tx, keypair, `create ${baseKey}/DBUSDC`);
 const poolId = result.createdOne('::pool::Pool<');
 
-const envKey = hbtcSpot ? 'NEXT_PUBLIC_POOL_HBTC_DBUSDC' : `NEXT_PUBLIC_POOL_SERIES_${seriesKey.toUpperCase()}`;
+if (markerKey) {
+  // A marker series records its pool on chain, so there is nothing to paste.
+  const label = String(markerKey).padStart(2, '0');
+  const registerTx = new Transaction();
+  registerTx.moveCall({
+    target: `${requireEnv('NEXT_PUBLIC_SATOSHIFLOW_PACKAGE')}::registry::set_pool`,
+    typeArguments: [`${requireEnv('NEXT_PUBLIC_SATOSHIFLOW_PACKAGE')}::markers::SF_${label}`],
+    arguments: [
+      registerTx.object(requireEnv('SATOSHIFLOW_ADMIN_CAP')),
+      registerTx.object(requireEnv('NEXT_PUBLIC_SATOSHIFLOW_REGISTRY')),
+      registerTx.pure.id(poolId),
+    ],
+  });
+  await send(client, registerTx, keypair, `record pool on SF_${label}`);
+  console.log(`\n  pool ${poolId} recorded in the registry. Nothing to paste.\n`);
+} else {
+  const envKey = hbtcSpot
+    ? 'NEXT_PUBLIC_POOL_HBTC_DBUSDC'
+    : `NEXT_PUBLIC_POOL_SERIES_${seriesKey.toUpperCase()}`;
 
-console.log('\n─── paste into .env.local ───────────────────────────────────');
-console.log(`${envKey}=${poolId}`);
-console.log('─────────────────────────────────────────────────────────────');
-console.log('\nAlso record it in plan/02-technical-reference.md §4.\n');
+  console.log('\n─── paste into .env.local ───────────────────────────────────');
+  console.log(`${envKey}=${poolId}`);
+  console.log('─────────────────────────────────────────────────────────────');
+  console.log('\nAlso record it in plan/02-technical-reference.md §4.\n');
+}
