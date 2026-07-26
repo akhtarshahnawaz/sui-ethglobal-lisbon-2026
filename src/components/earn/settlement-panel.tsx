@@ -60,6 +60,8 @@ export function SettlementPanel({
   return (
     <Card>
       <CardHeader
+        icon={<Gavel className="size-4" />}
+        tone={series.settled ? 'accent' : 'warning'}
         title="Settlement"
         description={`${definition.symbol} expired ${formatDuration(nowMs - series.expiryMs)} ago.`}
         action={
@@ -112,7 +114,7 @@ export function SettlementPanel({
           <div className="flex items-start gap-3">
             <span
               aria-hidden
-              className="bg-warning-muted mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md text-[--color-warning]"
+              className="bg-warning-muted mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md text-warning"
             >
               <Gavel className="size-4" />
             </span>

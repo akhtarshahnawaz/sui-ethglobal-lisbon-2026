@@ -9,10 +9,15 @@ import { Amount } from '@/components/ui/amount';
 import { Skeleton } from '@/components/ui/primitives';
 import { useHbtcBalance } from '@/hooks/use-hashi';
 
+/**
+ * Earn first: it is what the product is for. The bridge is how you get the
+ * collateral there, which makes it a step rather than the destination — it
+ * stays reachable from the logo, and from every "bridge more Bitcoin" link.
+ */
 const LINKS = [
-  { href: '/', label: 'Bridge' },
   { href: '/earn', label: 'Earn' },
   { href: '/portfolio', label: 'Portfolio' },
+  { href: '/', label: 'Bridge' },
 ] as const;
 
 export function Nav() {
@@ -23,14 +28,19 @@ export function Nav() {
   return (
     <header className="border-line-subtle bg-canvas/80 sticky top-0 z-40 border-b backdrop-blur-md">
       <div className="mx-auto flex h-14 w-full max-w-[1280px] items-center gap-6 px-4 sm:px-6">
-        <Link href="/" aria-label="SatoshiFlow home" className="flex shrink-0 items-center gap-2">
+        <Link href="/" aria-label="SatoshiFlow home" className="flex shrink-0 items-center gap-2.5">
+          {/* Orange into blue: the mark is the product statement — Bitcoin
+              crossing to Sui — and the one place the two brand colours are
+              allowed to touch. */}
           <span
             aria-hidden
-            className="bg-accent-muted text-accent flex size-7 items-center justify-center rounded-md"
+            className="flex size-7 items-center justify-center rounded-md bg-gradient-to-br from-btc to-accent text-fg-inverse shadow-[0_2px_10px_-2px_rgb(247_147_26/0.5)]"
           >
-            <Bitcoin className="size-4" />
+            <Bitcoin className="size-4" strokeWidth={2.5} />
           </span>
-          <span className="text-[15px] font-semibold tracking-tight">SatoshiFlow</span>
+          <span className="text-[15px] font-semibold tracking-tight">
+            Satoshi<span className="text-accent">Flow</span>
+          </span>
         </Link>
 
         <nav className="flex items-center gap-1">
@@ -38,10 +48,11 @@ export function Nav() {
             <Link
               key={link.href}
               href={link.href}
+              aria-current={pathname === link.href ? 'page' : undefined}
               className={cn(
                 'rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors',
                 pathname === link.href
-                  ? 'bg-hover text-fg'
+                  ? 'bg-accent-muted text-accent'
                   : 'text-fg-muted hover:text-fg hover:bg-hover',
               )}
             >
@@ -53,7 +64,7 @@ export function Nav() {
         <div className="ml-auto flex items-center gap-3">
           {account && (
             <div className="border-line bg-surface hidden h-9 items-center gap-2 rounded-md border px-3 sm:flex">
-              <span className="text-fg-subtle text-[11px] tracking-wide uppercase">Balance</span>
+              <span className="eyebrow text-accent/80">Balance</span>
               {isLoading ? (
                 <Skeleton className="h-4 w-24" />
               ) : (

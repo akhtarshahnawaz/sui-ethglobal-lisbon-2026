@@ -2,10 +2,17 @@
 
 import Link from 'next/link';
 import { useCurrentAccount } from '@mysten/dapp-kit';
-import { Coins, Layers, Wallet } from 'lucide-react';
+import { Coins, History, Layers, Wallet } from 'lucide-react';
 import { Amount, SuiAmount } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader, EmptyState, InfoHint, Skeleton } from '@/components/ui/primitives';
+import {
+  Card,
+  CardHeader,
+  EmptyState,
+  InfoHint,
+  PageHeading,
+  Skeleton,
+} from '@/components/ui/primitives';
 import { HistoryTable } from '@/components/portfolio/history-table';
 import { useBalanceComposition, useHbtcBalance, useSuiBalance } from '@/hooks/use-hashi';
 import { HBTC, suiAddressUrl } from '@/lib/config';
@@ -20,6 +27,9 @@ export default function PortfolioPage() {
   if (!account) {
     return (
       <div className="py-8">
+        {/* The heading stays on the disconnected view too. Without it the page
+            was a single card floating on an otherwise blank screen. */}
+        <PageHeading eyebrow="Your account" title="Portfolio" />
         <Card>
           <EmptyState
             icon={<Wallet className="size-4" />}
@@ -33,23 +43,27 @@ export default function PortfolioPage() {
 
   return (
     <div className="py-8">
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[26px] leading-8 font-semibold tracking-tight">Portfolio</h1>
-          <div className="mt-1.5">
-            <AddressChip value={account.address} href={suiAddressUrl(account.address)} lead={10} tail={6} />
-          </div>
+      <PageHeading
+        eyebrow="Your account"
+        title="Portfolio"
+        action={
+          <Link href="/">
+            <Button variant="secondary" size="sm">
+              Bridge more Bitcoin
+            </Button>
+          </Link>
+        }
+      >
+        <div className="mt-2">
+          <AddressChip value={account.address} href={suiAddressUrl(account.address)} lead={10} tail={6} />
         </div>
-        <Link href="/">
-          <Button variant="secondary" size="sm">
-            Bridge more Bitcoin
-          </Button>
-        </Link>
-      </header>
+      </PageHeading>
 
+      {/* The balance is the reason anyone opens this page, so it gets the
+          accent treatment and the other two recede to reference. */}
       <div className="mb-5 grid gap-4 sm:grid-cols-3">
-        <Card className="p-5">
-          <div className="text-fg-muted mb-2 flex items-center gap-1.5 text-[13px]">
+        <Card tone="primary" className="p-5">
+          <div className="colhead mb-2 flex items-center gap-1.5 text-accent">
             <Coins className="size-3.5" />
             hBTC balance
           </div>
@@ -60,8 +74,8 @@ export default function PortfolioPage() {
           )}
         </Card>
 
-        <Card className="p-5">
-          <div className="text-fg-muted mb-2 flex items-center gap-1.5 text-[13px]">
+        <Card tone="muted" className="p-5">
+          <div className="colhead mb-2 flex items-center gap-1.5">
             <Layers className="size-3.5" />
             Held as
             <InfoHint>
@@ -93,8 +107,8 @@ export default function PortfolioPage() {
           )}
         </Card>
 
-        <Card className="p-5">
-          <div className="text-fg-muted mb-2 flex items-center gap-1.5 text-[13px]">
+        <Card tone="muted" className="p-5">
+          <div className="colhead mb-2 flex items-center gap-1.5">
             <Wallet className="size-3.5" />
             SUI for gas
           </div>
@@ -112,6 +126,8 @@ export default function PortfolioPage() {
 
       <Card>
         <CardHeader
+          icon={<History className="size-4" />}
+          tone="btc"
           title="Bridge history"
           description="Every deposit and withdrawal for this address, newest first"
         />

@@ -1,6 +1,7 @@
 'use client';
 
 import { Activity, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { cn } from '@/lib/cn';
 import { Amount } from '@/components/ui/amount';
 import { Card, CardHeader, FieldRow, Skeleton, StatusPill } from '@/components/ui/primitives';
 import { formatDuration } from '@/lib/format';
@@ -18,8 +19,10 @@ export function ProtocolStatus() {
   const { data: config, isLoading, isError } = useHashiConfig();
 
   return (
-    <Card>
+    <Card tone="muted">
       <CardHeader
+        icon={<ShieldCheck className="size-4" />}
+        tone={config?.paused ? 'negative' : 'positive'}
         title="Protocol status"
         description="Live parameters from the Hashi governance object"
         action={
@@ -121,7 +124,17 @@ function GuardianCapacity() {
         )}
         <span className="text-fg-muted text-[13px] font-medium">Withdrawal capacity</span>
         {data && (
-          <span className="tnum text-fg-subtle ml-auto text-[12px]">
+          <span
+            className={cn(
+              'tnum ml-auto text-[12px] font-medium',
+              // Capacity is a headroom figure: full is healthy, empty is not.
+              data.bucketFillPercent >= 50
+                ? 'text-positive'
+                : data.bucketFillPercent >= 20
+                  ? 'text-warning'
+                  : 'text-negative',
+            )}
+          >
             {data.bucketFillPercent.toFixed(0)}%
           </span>
         )}
@@ -138,9 +151,16 @@ function GuardianCapacity() {
 
       {data && (
         <>
-          <div className="bg-well h-1.5 w-full overflow-hidden rounded-full">
+          <div className="bg-well ring-line-subtle h-1.5 w-full overflow-hidden rounded-full ring-1 ring-inset">
             <div
-              className="bg-accent h-full rounded-full transition-[width] duration-500"
+              className={cn(
+                'h-full rounded-full transition-[width] duration-500',
+                data.bucketFillPercent >= 50
+                  ? 'bg-positive'
+                  : data.bucketFillPercent >= 20
+                    ? 'bg-warning'
+                    : 'bg-negative',
+              )}
               style={{ width: `${Math.min(100, Math.max(0, data.bucketFillPercent))}%` }}
             />
           </div>

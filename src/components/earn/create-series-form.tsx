@@ -24,7 +24,7 @@
 import { useMemo, useState } from 'react';
 import { useCurrentAccount } from '@mysten/dapp-kit';
 import { useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { Plus, Wrench } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorNotice } from '@/components/ui/error-notice';
 import { Card, CardHeader, FieldRow, InfoHint } from '@/components/ui/primitives';
@@ -118,6 +118,8 @@ export function CreateSeriesForm({
   return (
     <Card>
       <CardHeader
+        icon={<Wrench className="size-4" />}
+        tone="warning"
         title="Create a series"
         description="Admin only. Mints a new option coin type and opens a series against it, in one transaction."
       />

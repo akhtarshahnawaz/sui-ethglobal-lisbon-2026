@@ -10,8 +10,8 @@ export function NetworkBanner() {
   return (
     <div className="border-warning/20 bg-warning-muted border-b">
       <div className="mx-auto flex w-full max-w-[1280px] items-center gap-2 px-4 py-1.5 sm:px-6">
-        <TriangleAlert className="size-3.5 shrink-0 text-[--color-warning]" aria-hidden />
-        <p className="text-[12px] leading-4 text-[--color-warning]">
+        <TriangleAlert className="size-3.5 shrink-0 text-warning" aria-hidden />
+        <p className="text-[12px] leading-4 text-warning">
           <span className="font-medium">Sui testnet · Bitcoin signet.</span>{' '}
           <span className="opacity-90">
             Test funds only — never send mainnet BTC to an address shown here.

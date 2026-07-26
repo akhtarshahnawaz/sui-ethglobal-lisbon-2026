@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useCurrentAccount } from '@mysten/dapp-kit';
 import { useQueryClient } from '@tanstack/react-query';
-import { Layers } from 'lucide-react';
+import { Layers, PenLine, Wallet } from 'lucide-react';
 import { Amount } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
 import { ErrorNotice } from '@/components/ui/error-notice';
@@ -80,7 +80,7 @@ export function Positions({
   if (isLoading) {
     return (
       <Card>
-        <CardHeader title="Your positions" />
+        <CardHeader icon={<Layers className="size-4" />} tone="accent" title="Your positions" />
         <div className="space-y-2 p-4">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-12 w-full" />
@@ -93,7 +93,7 @@ export function Positions({
   if (!account) {
     return (
       <Card>
-        <CardHeader title="Your positions" />
+        <CardHeader icon={<Layers className="size-4" />} tone="accent" title="Your positions" />
         <EmptyState
           icon={<Layers className="size-4" />}
           title="No wallet connected"
@@ -106,7 +106,7 @@ export function Positions({
   if (writerPositions.length === 0 && holderRows.length === 0) {
     return (
       <Card>
-        <CardHeader title="Your positions" />
+        <CardHeader icon={<Layers className="size-4" />} tone="accent" title="Your positions" />
         <EmptyState
           icon={<Layers className="size-4" />}
           title="Nothing written yet"
@@ -123,18 +123,20 @@ export function Positions({
       {writerPositions.length > 0 && (
         <Card>
           <CardHeader
+            icon={<PenLine className="size-4" />}
+            tone="accent"
             title="Written"
             description="Calls you sold. Your hBTC is locked as collateral until the series settles and you reclaim it."
           />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px]">
               <thead>
-                <tr className="border-line-subtle text-fg-muted border-b text-[13px]">
-                  <th className="px-5 py-2 text-left font-medium">Series</th>
-                  <th className="px-3 py-2 text-right font-medium">Collateral</th>
-                  <th className="px-3 py-2 text-right font-medium">Reclaimable</th>
-                  <th className="px-3 py-2 text-left font-medium">Status</th>
-                  <th className="px-5 py-2 text-right font-medium">Action</th>
+                <tr className="border-line-subtle bg-well/40 border-b">
+                  <th className="colhead px-5 py-2.5 text-left">Series</th>
+                  <th className="colhead px-3 py-2.5 text-right">Collateral</th>
+                  <th className="colhead px-3 py-2.5 text-right">Reclaimable</th>
+                  <th className="colhead px-3 py-2.5 text-left">Status</th>
+                  <th className="colhead px-5 py-2.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -149,7 +151,9 @@ export function Positions({
                       key={position.objectId}
                       className="border-line-subtle hover:bg-hover h-12 border-b last:border-b-0"
                     >
-                      <td className="px-5 text-[13px]">{entry.definition.symbol}</td>
+                      <td className="tnum text-fg px-5 text-[13px]">
+                        {entry.definition.symbol}
+                      </td>
                       <td className="px-3 text-right">
                         <Amount sats={position.collateralSats} size="sm" unit={null} />
                       </td>
@@ -215,16 +219,18 @@ export function Positions({
       {holderRows.length > 0 && (
         <Card>
           <CardHeader
+            icon={<Wallet className="size-4" />}
+            tone="positive"
             title="Held"
             description="Option tokens you own. After settlement these are exercised for whatever they are worth."
           />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px]">
               <thead>
-                <tr className="border-line-subtle text-fg-muted border-b text-[13px]">
-                  <th className="px-5 py-2 text-left font-medium">Series</th>
-                  <th className="px-3 py-2 text-right font-medium">Units</th>
-                  <th className="px-3 py-2 text-right font-medium">
+                <tr className="border-line-subtle bg-well/40 border-b">
+                  <th className="colhead px-5 py-2.5 text-left">Series</th>
+                  <th className="colhead px-3 py-2.5 text-right">Units</th>
+                  <th className="colhead px-3 py-2.5 text-right">
                     <span className="inline-flex items-center gap-1">
                       Intrinsic
                       <InfoHint>
@@ -233,8 +239,8 @@ export function Positions({
                       </InfoHint>
                     </span>
                   </th>
-                  <th className="px-3 py-2 text-left font-medium">Status</th>
-                  <th className="px-5 py-2 text-right font-medium">Action</th>
+                  <th className="colhead px-3 py-2.5 text-left">Status</th>
+                  <th className="colhead px-5 py-2.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -251,7 +257,9 @@ export function Positions({
                       key={entry.definition.key}
                       className="border-line-subtle hover:bg-hover h-12 border-b last:border-b-0"
                     >
-                      <td className="px-5 text-[13px]">{entry.definition.symbol}</td>
+                      <td className="tnum text-fg px-5 text-[13px]">
+                        {entry.definition.symbol}
+                      </td>
                       <td className="px-3 text-right">
                         <Amount sats={units} size="sm" unit={null} />
                       </td>

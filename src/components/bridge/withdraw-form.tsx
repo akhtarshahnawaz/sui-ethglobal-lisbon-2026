@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useCurrentAccount } from '@mysten/dapp-kit';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowDown } from 'lucide-react';
+import { ArrowDown, ArrowUpFromLine } from 'lucide-react';
 import { Amount, SuiAmount, UnknownAmount } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, FieldRow, InfoHint, Skeleton } from '@/components/ui/primitives';
@@ -113,8 +113,10 @@ export function WithdrawForm({ onSubmitted }: { onSubmitted: (digest: string) =>
   }
 
   return (
-    <Card>
+    <Card tone="primary">
       <CardHeader
+        icon={<ArrowUpFromLine className="size-4" />}
+        tone="btc"
         title="Withdraw to Bitcoin"
         description="Burns hBTC and queues a native BTC payout from the committee"
       />
@@ -135,8 +137,8 @@ export function WithdrawForm({ onSubmitted }: { onSubmitted: (digest: string) =>
             </button>
           </div>
           <div
-            className={`border-line bg-well flex items-center rounded-md border px-3 focus-within:border-[--color-accent] ${
-              amountError ? 'border-[--color-negative]' : ''
+            className={`border-line bg-well flex items-center rounded-md border px-3 focus-within:border-accent ${
+              amountError ? 'border-negative' : ''
             }`}
           >
             <input
@@ -151,7 +153,7 @@ export function WithdrawForm({ onSubmitted }: { onSubmitted: (digest: string) =>
             <span className="text-fg-muted ml-2 text-[13px] font-medium">hBTC</span>
           </div>
           {amountError && (
-            <p className="mt-1.5 text-[12px] text-[--color-negative]">{amountError}</p>
+            <p className="mt-1.5 text-[12px] text-negative">{amountError}</p>
           )}
         </div>
 
@@ -167,8 +169,8 @@ export function WithdrawForm({ onSubmitted }: { onSubmitted: (digest: string) =>
             Destination Bitcoin address
           </label>
           <div
-            className={`border-line bg-well flex items-center rounded-md border px-3 focus-within:border-[--color-accent] ${
-              addressError ? 'border-[--color-negative]' : ''
+            className={`border-line bg-well flex items-center rounded-md border px-3 focus-within:border-accent ${
+              addressError ? 'border-negative' : ''
             }`}
           >
             <input
@@ -188,7 +190,7 @@ export function WithdrawForm({ onSubmitted }: { onSubmitted: (digest: string) =>
             )}
           </div>
           {addressError ? (
-            <p className="mt-1.5 text-[12px] text-[--color-negative]">{addressError}</p>
+            <p className="mt-1.5 text-[12px] text-negative">{addressError}</p>
           ) : (
             <p className="text-fg-subtle mt-1.5 text-[12px] leading-4">
               Must be a <span className="text-fg-muted">signet</span> address. Signet and testnet3
@@ -218,7 +220,7 @@ export function WithdrawForm({ onSubmitted }: { onSubmitted: (digest: string) =>
               netReceived > 0n ? (
                 <Amount sats={netReceived} unit="BTC" />
               ) : (
-                <span className="text-[13px] text-[--color-negative]">Nothing after fees</span>
+                <span className="text-[13px] text-negative">Nothing after fees</span>
               )
             ) : (
               <UnknownAmount />

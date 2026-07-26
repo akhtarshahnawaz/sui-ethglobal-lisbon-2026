@@ -3,6 +3,7 @@ plan/
 
 # Deployment Script
 deploy.sh
+run-pricefeed.sh
 
 # Dependencies
 node_modules/

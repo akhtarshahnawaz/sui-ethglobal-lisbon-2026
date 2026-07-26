@@ -125,7 +125,7 @@ function Side({
             <span
               className={cn(
                 'tnum relative text-[12px]',
-                side === 'bid' ? 'text-[--color-positive]' : 'text-[--color-negative]',
+                side === 'bid' ? 'text-positive' : 'text-negative',
               )}
             >
               {side === 'bid' ? '+' : '−'}

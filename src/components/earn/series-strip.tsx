@@ -13,7 +13,7 @@
  * below, where it has room.
  */
 
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Layers3 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { formatDuration, formatPercent, formatUsd, usdToFixed } from '@/lib/format';
 import { Card, CardHeader, InfoHint, Skeleton, StatusPill, type Tone } from '@/components/ui/primitives';
@@ -62,6 +62,8 @@ export function SeriesStrip({
   return (
     <Card>
       <CardHeader
+        icon={<Layers3 className="size-4" />}
+        tone="accent"
         title="Series"
         description="A series is one strike and one expiry. Pick the one you want to sell against."
       />
@@ -155,7 +157,7 @@ function SeriesGrid({
                   className={cn(
                     'h-full w-full rounded-md border px-3 py-2.5 text-left transition-colors duration-100',
                     isSelected
-                      ? 'border-accent bg-accent-muted'
+                      ? 'border-accent bg-accent-muted shadow-[0_14px_30px_-20px_rgb(77_162_255/0.8)]'
                       : 'border-line bg-surface-2 hover:bg-hover hover:border-line-strong',
                   )}
                 >
@@ -184,7 +186,17 @@ function SeriesGrid({
                     </div>
                     <div className="flex items-baseline justify-between gap-2">
                       <dt className="text-fg-subtle text-[11px]">Fair premium</dt>
-                      <dd className="tnum text-fg text-[13px]">
+                      {/* The one figure on this card that is income rather than
+                          a term of the contract — but only while there is any.
+                          A green $0.00 on an expired series reads as a gain. */}
+                      <dd
+                        className={cn(
+                          'tnum text-[13px]',
+                          state.fairPremium !== null && state.fairPremium > 0
+                            ? 'text-positive'
+                            : 'text-fg',
+                        )}
+                      >
                         {state.fairPremium === null
                           ? '—'
                           : formatUsd(usdToFixed(state.fairPremium))}
@@ -204,7 +216,7 @@ function SeriesGrid({
                           <span
                             className={cn(
                               'tnum',
-                              state.moneyness >= 1 ? 'text-[--color-warning]' : 'text-fg-muted',
+                              state.moneyness >= 1 ? 'text-warning' : 'text-fg-muted',
                             )}
                           >
                             {formatPercent(state.moneyness - 1, { sign: true })}

@@ -42,7 +42,7 @@ export function Lifecycle({ steps }: { steps: Step[] }) {
                 aria-hidden
                 className={cn(
                   'absolute top-6 left-[11px] h-[calc(100%-16px)] w-px',
-                  step.state === 'done' ? 'bg-[--color-positive]/40' : 'bg-line',
+                  step.state === 'done' ? 'bg-positive/40' : 'bg-line',
                 )}
               />
             )}
@@ -57,7 +57,7 @@ export function Lifecycle({ steps }: { steps: Step[] }) {
                     step.state === 'pending' && 'text-fg-subtle',
                     step.state === 'active' && 'text-fg',
                     step.state === 'done' && 'text-fg-muted',
-                    step.state === 'failed' && 'text-[--color-negative]',
+                    step.state === 'failed' && 'text-negative',
                   )}
                 >
                   {step.title}
@@ -90,8 +90,8 @@ function StepIcon({ state }: { state: StepState }) {
   const base = 'flex size-[23px] shrink-0 items-center justify-center rounded-full border';
   if (state === 'done') {
     return (
-      <span className={cn(base, 'border-[--color-positive]/40 bg-[--color-positive]/15')}>
-        <Check className="size-3 text-[--color-positive]" />
+      <span className={cn(base, 'border-positive/40 bg-positive/15')}>
+        <Check className="size-3 text-positive" />
       </span>
     );
   }
@@ -104,8 +104,8 @@ function StepIcon({ state }: { state: StepState }) {
   }
   if (state === 'failed') {
     return (
-      <span className={cn(base, 'border-[--color-negative]/40 bg-[--color-negative]/15')}>
-        <CircleAlert className="size-3 text-[--color-negative]" />
+      <span className={cn(base, 'border-negative/40 bg-negative/15')}>
+        <CircleAlert className="size-3 text-negative" />
       </span>
     );
   }

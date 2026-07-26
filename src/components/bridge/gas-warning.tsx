@@ -23,8 +23,8 @@ export function GasWarning() {
   return (
     <div className="border-warning/25 bg-warning-muted rounded-lg border p-4">
       <div className="mb-1.5 flex items-center gap-2">
-        <Fuel className="size-3.5 text-[--color-warning]" />
-        <span className="text-[13px] font-medium text-[--color-warning]">Low SUI for gas</span>
+        <Fuel className="size-3.5 text-warning" />
+        <span className="text-[13px] font-medium text-warning">Low SUI for gas</span>
       </div>
       <p className="text-fg-muted text-[12px] leading-4">
         You hold <SuiAmount mist={balance} size="sm" />. Bridge transactions are paid for in SUI, not
@@ -34,7 +34,7 @@ export function GasWarning() {
         href="https://faucet.sui.io/"
         target="_blank"
         rel="noreferrer noopener"
-        className="mt-2 inline-block text-[12px] font-medium text-[--color-warning] underline underline-offset-2"
+        className="mt-2 inline-block text-[12px] font-medium text-warning underline underline-offset-2"
       >
         Get testnet SUI
       </a>

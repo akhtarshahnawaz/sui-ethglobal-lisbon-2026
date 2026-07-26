@@ -21,10 +21,10 @@ export function DepositAddress() {
   const { data: config } = useHashiConfig();
 
   return (
-    <div className="border-[--color-btc]/20 bg-[--color-btc-muted] rounded-lg border p-5">
+    <div className="border-btc/20 bg-btc-muted rounded-lg border p-5">
       <div className="mb-4 flex items-center gap-2">
-        <Bitcoin className="size-4 text-[--color-btc]" />
-        <h3 className="text-[15px] font-semibold text-[--color-btc]">Send signet BTC</h3>
+        <Bitcoin className="size-4 text-btc" />
+        <h3 className="text-[15px] font-semibold text-btc">Send signet BTC</h3>
       </div>
 
       <div className="mb-4 grid grid-cols-2 gap-3 text-[13px]">

@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useCurrentAccount } from '@mysten/dapp-kit';
-import { ArrowLeftRight, Wallet } from 'lucide-react';
+import { ArrowLeftRight, Radar, Route, Wallet } from 'lucide-react';
 import { cn } from '@/lib/cn';
-import { Card, CardHeader, EmptyState } from '@/components/ui/primitives';
+import { Card, CardHeader, EmptyState, PageHeading } from '@/components/ui/primitives';
 import { DepositAddress } from '@/components/bridge/deposit-address';
 import { DetectedDeposits } from '@/components/bridge/detected-deposits';
 import { DepositProgress } from '@/components/bridge/deposit-progress';
@@ -108,21 +108,21 @@ export default function BridgePage() {
 
   return (
     <div className="py-8">
-      <header className="mb-6">
-        <h1 className="text-[26px] leading-8 font-semibold tracking-tight">Bridge</h1>
-        <p className="text-fg-muted mt-1 text-[13px]">
-          Move native Bitcoin to Sui and back, secured by the Hashi validator committee.
-        </p>
-      </header>
+      <PageHeading
+        eyebrow="Bitcoin ⇄ Sui"
+        eyebrowTone="btc"
+        title="Bridge"
+        description="Move native Bitcoin to Sui and back, secured by the Hashi validator committee."
+      />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-5">
-          <Card>
+          <Card tone="primary">
             <div className="border-line-subtle flex items-center gap-1 border-b p-1.5">
               {(
                 [
-                  { key: 'deposit', label: 'BTC → hBTC' },
-                  { key: 'withdraw', label: 'hBTC → BTC' },
+                  { key: 'deposit', from: 'BTC', to: 'hBTC' },
+                  { key: 'withdraw', from: 'hBTC', to: 'BTC' },
                 ] as const
               ).map((tab) => (
                 <button
@@ -132,10 +132,17 @@ export default function BridgePage() {
                   aria-pressed={direction === tab.key}
                   className={cn(
                     'flex-1 rounded-md px-3 py-2 text-[13px] font-medium transition-colors',
-                    direction === tab.key ? 'bg-hover text-fg' : 'text-fg-muted hover:text-fg',
+                    direction === tab.key
+                      ? 'bg-accent-muted text-fg ring-1 ring-inset ring-accent/25'
+                      : 'text-fg-muted hover:text-fg hover:bg-hover',
                   )}
                 >
-                  {tab.label}
+                  {/* The two sides of the bridge are colour-coded the way the
+                      rest of the app codes them: orange is Bitcoin, blue is
+                      Sui. The arrow then reads as a direction, not a label. */}
+                  <AssetTicker ticker={tab.from} active={direction === tab.key} />
+                  <span className="text-fg-subtle mx-1.5">→</span>
+                  <AssetTicker ticker={tab.to} active={direction === tab.key} />
                 </button>
               ))}
             </div>
@@ -156,6 +163,8 @@ export default function BridgePage() {
           {account && direction === 'deposit' && (
             <Card>
               <CardHeader
+                icon={<Radar className="size-4" />}
+                tone="btc"
                 title="Detected transactions"
                 description="Anything paying your deposit address, confirmed or not"
               />
@@ -188,6 +197,24 @@ function dedupe(values: (string | null)[]): string[] {
   return [...new Set(values.filter((v): v is string => v !== null))];
 }
 
+/** Bitcoin-side tickers render orange, Sui-side ones blue. Nothing else does. */
+function AssetTicker({ ticker, active }: { ticker: 'BTC' | 'hBTC'; active: boolean }) {
+  return (
+    <span
+      className={cn(
+        'tnum text-[13px]',
+        !active
+          ? 'text-inherit'
+          : ticker === 'BTC'
+            ? 'text-btc'
+            : 'text-accent',
+      )}
+    >
+      {ticker}
+    </span>
+  );
+}
+
 function HowItWorks({ direction }: { direction: Direction }) {
   const steps =
     direction === 'deposit'
@@ -205,12 +232,12 @@ function HowItWorks({ direction }: { direction: Direction }) {
         ];
 
   return (
-    <Card>
-      <CardHeader title="How it works" />
+    <Card tone="muted">
+      <CardHeader icon={<Route className="size-4" />} tone="accent" title="How it works" />
       <ol className="space-y-3 px-5 py-4">
         {steps.map((step, index) => (
           <li key={step} className="flex gap-3">
-            <span className="bg-surface-2 text-fg-muted tnum flex size-5 shrink-0 items-center justify-center rounded-full text-[11px]">
+            <span className="bg-accent-muted text-accent tnum ring-accent/20 flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-medium ring-1 ring-inset">
               {index + 1}
             </span>
             <span className="text-fg-muted text-[12px] leading-[18px]">{step}</span>

@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import { useCurrentAccount } from '@mysten/dapp-kit';
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight, Check, PenLine } from 'lucide-react';
+import { cn } from '@/lib/cn';
 import { Amount } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
 import { ErrorNotice } from '@/components/ui/error-notice';
@@ -104,8 +105,10 @@ export function WriteForm({
   }
 
   return (
-    <Card>
+    <Card tone="primary">
       <CardHeader
+        icon={<PenLine className="size-4" />}
+        tone="accent"
         title="Write a covered call"
         description={`Lock hBTC as collateral and mint ${definition.symbol} to sell.`}
       />
@@ -124,7 +127,7 @@ export function WriteForm({
               Max <Amount sats={balanceSats} unit={null} size="sm" className="text-inherit" />
             </button>
           </div>
-          <div className="border-line bg-well flex items-center rounded-md border px-3">
+          <div className="border-line bg-well focus-within:border-accent/60 focus-within:ring-accent/15 flex items-center rounded-md border px-3 transition-colors focus-within:ring-2">
             <input
               id="write-amount"
               inputMode="decimal"
@@ -138,7 +141,7 @@ export function WriteForm({
             <span className="text-fg-muted ml-2 text-[13px] font-medium">hBTC</span>
           </div>
           {touched && parseFailed && (
-            <p className="mt-1.5 text-[12px] text-[--color-negative]">
+            <p className="mt-1.5 text-[12px] text-negative">
               Enter an amount in hBTC, up to eight decimal places.
             </p>
           )}
@@ -156,7 +159,14 @@ export function WriteForm({
             label="Reference premium on this size"
             hint="Black–Scholes at the assumed volatility, scaled to the collateral above. The order book sets the real price."
           >
-            <span className="tnum text-[15px]">
+            {/* Money coming in. The label already says what it is, so the green
+                is reinforcing the sign rather than carrying it. */}
+            <span
+              className={cn(
+                'tnum text-[15px]',
+                premiumTotal !== null && premiumTotal > 0 && amountSats > 0n && 'text-positive',
+              )}
+            >
               {premiumTotal === null || amountSats === 0n
                 ? '—'
                 : formatUsd(usdToFixed(premiumTotal))}
@@ -170,10 +180,17 @@ export function WriteForm({
             hint="Settlement above the strike is paid out of your collateral. That is the trade."
             emphasis
           >
-            <span className="tnum text-[15px]">
-              {formatUsd(series.strikeUsd)}
+            {/* The cost side of the trade. Amber, because it is a ceiling the
+                writer is accepting, not a loss they have taken.
+
+                The distance from spot sits on its own line: in the narrow
+                middle column the two ran together and wrapped mid-figure. */}
+            <span className="block text-right">
+              <span className="tnum text-warning text-[15px]">
+                {formatUsd(series.strikeUsd)}
+              </span>
               {upsideCapped !== null && (
-                <span className="text-fg-subtle ml-1.5 text-[12px]">
+                <span className="text-fg-subtle tnum mt-0.5 block text-[12px] whitespace-nowrap">
                   {formatPercent(upsideCapped, { sign: true })} from spot
                 </span>
               )}
@@ -184,8 +201,8 @@ export function WriteForm({
         {error && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
 
         {digest && (
-          <div className="border-line bg-surface-2 flex items-center gap-2 rounded-md border p-3">
-            <Check className="size-4 shrink-0 text-[--color-positive]" />
+          <div className="bg-positive-muted flex items-center gap-2 rounded-md border border-positive/25 p-3">
+            <Check className="size-4 shrink-0 text-positive" />
             <div className="min-w-0 flex-1">
               <p className="text-fg text-[13px]">Call written. Your tokens are in your wallet.</p>
               <p className="text-fg-muted mt-0.5 text-[12px]">

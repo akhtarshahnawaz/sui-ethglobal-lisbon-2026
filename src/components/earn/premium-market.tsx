@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useCurrentAccount } from '@mysten/dapp-kit';
 import { useQueryClient } from '@tanstack/react-query';
-import { Wallet2, X } from 'lucide-react';
+import { BookOpenText, Wallet2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorNotice } from '@/components/ui/error-notice';
 import { Card, CardHeader, InfoHint, StatusPill } from '@/components/ui/primitives';
@@ -90,8 +90,10 @@ export function PremiumMarket({
 
   if (!poolExists) {
     return (
-      <Card>
+      <Card tone="muted">
         <CardHeader
+          icon={<BookOpenText className="size-4" />}
+          tone="neutral"
           title="Premium market"
           description={`${definition.symbol} / DBUSDC on DeepBook`}
         />
@@ -113,6 +115,8 @@ export function PremiumMarket({
   return (
     <Card>
       <CardHeader
+        icon={<BookOpenText className="size-4" />}
+        tone="positive"
         title="Premium market"
         description={`${definition.symbol} / DBUSDC on DeepBook`}
         action={
@@ -297,7 +301,7 @@ export function PremiumMarket({
                       <span className="tnum">{order.order_id.slice(0, 10)}…</span>
                       <span className="tnum">
                         {filled > 0 && (
-                          <span className="text-[--color-positive]">
+                          <span className="text-positive">
                             {((filled / quantity) * 100).toFixed(0)}% filled ·{' '}
                           </span>
                         )}

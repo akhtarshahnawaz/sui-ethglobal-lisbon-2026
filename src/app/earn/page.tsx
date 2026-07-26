@@ -18,7 +18,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Card, CardHeader, InfoHint } from '@/components/ui/primitives';
+import { Vault } from 'lucide-react';
+import { cn } from '@/lib/cn';
+import { Card, CardHeader, InfoHint, PageHeading } from '@/components/ui/primitives';
 import { Amount } from '@/components/ui/amount';
 import { CreateSeriesForm } from '@/components/earn/create-series-form';
 import { NotDeployed } from '@/components/earn/not-deployed';
@@ -76,7 +78,7 @@ export default function EarnPage() {
   if (!isDeployed()) {
     return (
       <main className="mx-auto w-full max-w-[1280px] px-4 py-8 sm:px-6">
-        <PageHeading />
+        <EarnHeading />
         <NotDeployed />
       </main>
     );
@@ -86,7 +88,7 @@ export default function EarnPage() {
     // `overflow-x-clip` rather than `hidden`: it stops a stray tooltip giving
     // the page a horizontal scrollbar without making this a scroll container.
     <main className="mx-auto w-full max-w-[1440px] space-y-6 overflow-x-clip px-4 py-8 sm:px-6">
-      <PageHeading />
+      <EarnHeading />
 
       {/* 0 — admin only, and hidden for everyone else. */}
       <CreateSeriesForm
@@ -182,8 +184,10 @@ function VaultStrip({
   const hasObservation = Boolean(feed && feed.updates > 0n);
 
   return (
-    <Card>
+    <Card tone="muted">
       <CardHeader
+        icon={<Vault className="size-4" />}
+        tone="accent"
         title="Vault"
         description="The collateral behind every series, and where the settlement price comes from."
       />
@@ -207,7 +211,7 @@ function VaultStrip({
         >
           <Amount sats={vault?.surplusSats ?? 0n} />
         </Figure>
-        <Figure label="Settlement price feed">
+        <Figure label="Settlement price feed" tone={hasObservation ? 'accent' : 'muted'}>
           <span className="tnum text-[15px]">
             {hasObservation ? formatUsd(feed!.priceUsd) : '—'}
           </span>
@@ -236,32 +240,44 @@ function VaultStrip({
 function Figure({
   label,
   hint,
+  tone = 'muted',
   children,
 }: {
   label: string;
   hint?: string;
+  /** `accent` marks the figure a reader came to this strip to check. */
+  tone?: 'muted' | 'accent';
   children: React.ReactNode;
 }) {
   return (
-    <div className="bg-line-subtle/40 px-5 py-3.5">
-      <dt className="text-fg-subtle flex items-center gap-1 text-[12px]">
+    <div
+      className={cn(
+        'px-5 py-3.5',
+        tone === 'accent' ? 'bg-accent-muted/50' : 'bg-line-subtle/40',
+      )}
+    >
+      <dt className="colhead flex items-center gap-1">
         {label}
         {hint && <InfoHint>{hint}</InfoHint>}
       </dt>
-      <dd className="mt-1">{children}</dd>
+      <dd className="mt-1.5">{children}</dd>
     </div>
   );
 }
 
-function PageHeading() {
+function EarnHeading() {
   return (
-    <div>
-      <h1 className="text-[28px] leading-[34px] font-semibold tracking-tight">Earn</h1>
-      <p className="text-fg-muted mt-1 max-w-2xl text-[14px] leading-5">
-        Sell covered calls against your hBTC. Collateral is locked one for one, the option is a real
-        coin you sell on a DeepBook order book, and settlement pays out of the collateral at a price
-        recorded on chain.
-      </p>
-    </div>
+    <PageHeading
+      eyebrow="Covered calls · DeepBook"
+      eyebrowTone="positive"
+      title="Earn"
+      description={
+        <>
+          Sell covered calls against your hBTC. Collateral is locked one for one, the option is a
+          real coin you sell on a DeepBook order book, and settlement pays out of the collateral at
+          a price recorded on chain.
+        </>
+      }
+    />
   );
 }

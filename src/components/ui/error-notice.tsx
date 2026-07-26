@@ -38,11 +38,11 @@ export function ErrorNotice({
         {soft ? (
           <Info className="text-fg-muted mt-px size-4 shrink-0" />
         ) : (
-          <AlertCircle className="mt-px size-4 shrink-0 text-[--color-negative]" />
+          <AlertCircle className="mt-px size-4 shrink-0 text-negative" />
         )}
 
         <div className="min-w-0 flex-1">
-          <p className={cn('text-[13px] font-medium', !soft && 'text-[--color-negative]')}>
+          <p className={cn('text-[13px] font-medium', !soft && 'text-negative')}>
             {error.title}
           </p>
           {error.detail && (

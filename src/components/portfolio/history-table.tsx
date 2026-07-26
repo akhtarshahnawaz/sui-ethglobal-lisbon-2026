@@ -62,15 +62,15 @@ export function HistoryTable() {
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] text-left">
           <thead>
-            <tr className="border-line-subtle border-b">
-              <th className="text-fg-muted px-5 py-2.5 text-[13px] font-medium">Type</th>
-              <th className="text-fg-muted px-5 py-2.5 text-right text-[13px] font-medium">
-                Amount
-              </th>
-              <th className="text-fg-muted px-5 py-2.5 text-[13px] font-medium">Status</th>
-              <th className="text-fg-muted px-5 py-2.5 text-[13px] font-medium">Bitcoin</th>
-              <th className="text-fg-muted px-5 py-2.5 text-[13px] font-medium">Sui</th>
-              <th className="text-fg-muted px-5 py-2.5 text-right text-[13px] font-medium">When</th>
+            <tr className="border-line-subtle bg-well/40 border-b">
+              <th className="colhead px-5 py-2.5">Type</th>
+              <th className="colhead px-5 py-2.5 text-right">Amount</th>
+              <th className="colhead px-5 py-2.5">Status</th>
+              {/* The two column heads are colour-coded to the sides they
+                  identify, which is what the whole table is about. */}
+              <th className="colhead px-5 py-2.5 text-btc">Bitcoin</th>
+              <th className="colhead text-accent px-5 py-2.5">Sui</th>
+              <th className="colhead px-5 py-2.5 text-right">When</th>
             </tr>
           </thead>
           <tbody>
@@ -119,8 +119,8 @@ function Row({ item }: { item: TransactionHistoryItem }) {
           <span
             className={
               isDeposit
-                ? 'flex size-6 items-center justify-center rounded-full bg-[--color-positive]/12 text-[--color-positive]'
-                : 'flex size-6 items-center justify-center rounded-full bg-[--color-btc-muted] text-[--color-btc]'
+                ? 'flex size-6 items-center justify-center rounded-full bg-positive/12 text-positive'
+                : 'flex size-6 items-center justify-center rounded-full bg-btc-muted text-btc'
             }
           >
             {isDeposit ? (

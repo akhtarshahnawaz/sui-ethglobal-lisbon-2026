@@ -21,7 +21,16 @@
    an afternoon: it produced a `text-base` colour that overrode the built-in
    font-size class, rendering every card title in the page background colour.
    Avoid any <name> that collides with a core utility suffix — base, inset,
-   current, transparent, none, full, auto. Hence `canvas` and `well` below. */
+   current, transparent, none, full, auto. Hence `canvas` and `well` below.
+
+   USAGE RULE — write `text-positive`, not `text-[--color-positive]`.
+   The bracket form is Tailwind v3 syntax. Under v4 it compiles to nothing at
+   all: no error, no warning, the class simply has no effect and the element
+   inherits its parent's colour. Every semantic colour in this app was written
+   that way and none of them were rendering — the testnet banner, the order
+   book's bid/ask, the settlement warnings all came out plain white, which is
+   most of why the UI read as monochrome. Use the theme utilities the tokens
+   below already generate. */
 
 @theme {
   /* Surfaces */
@@ -76,17 +85,39 @@
 
   html {
     color-scheme: dark;
+    background-color: var(--color-canvas);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   body {
-    background-color: var(--color-canvas);
+    background-color: transparent;
     color: var(--color-fg);
     font-family: var(--font-sans);
     font-size: 14px;
     line-height: 20px;
     font-feature-settings: 'cv05', 'ss01';
+  }
+
+  /**
+   * The page wash: Sui blue behind the nav, a whisper of Bitcoin orange to the
+   * right. Far too faint to read as decoration — it exists so a page of cards
+   * is not being read against a flat black rectangle. Not a data surface, so
+   * the no-gradients-on-data rule does not apply.
+   *
+   * A fixed layer rather than `background-attachment: fixed`, which paints
+   * against the element's own box and left a hard seam where the content
+   * stopped.
+   */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      radial-gradient(64rem 32rem at 50% -14rem, rgb(77 162 255 / 0.08), transparent 70%),
+      radial-gradient(44rem 26rem at 108% -4rem, rgb(247 147 26 / 0.05), transparent 70%);
   }
 
   /* Every numeral in the app goes through this. Tabular figures are not
@@ -144,6 +175,27 @@
     100% {
       background-position: 0 50%;
     }
+  }
+
+  /* The label above a page title. Small, spaced, and the only place on a page
+     where a heading is allowed to carry colour. */
+  .eyebrow {
+    font-size: 11px;
+    line-height: 14px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  /* Table and definition-list headers. Reads as a terminal column head rather
+     than as another line of body copy competing with the figures below it. */
+  .colhead {
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-fg-subtle);
   }
 
   .pulse-dot {

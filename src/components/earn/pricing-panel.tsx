@@ -13,7 +13,9 @@
  */
 
 import { useMemo } from 'react';
+import { ChartSpline } from 'lucide-react';
 import { PayoffDiagram } from '@/components/earn/payoff-diagram';
+import { cn } from '@/lib/cn';
 import { Card, CardHeader, FieldRow, InfoHint } from '@/components/ui/primitives';
 import { formatPercent, formatUsd, usdToFixed } from '@/lib/format';
 import { fixedToUsd } from '@/lib/format';
@@ -57,6 +59,8 @@ export function PricingPanel({
   return (
     <Card>
       <CardHeader
+        icon={<ChartSpline className="size-4" />}
+        tone="warning"
         title="Payoff and pricing"
         description={`Per 1 hBTC of collateral in ${symbol}.`}
       />
@@ -100,7 +104,9 @@ export function PricingPanel({
           label="Reference premium"
           hint="Black–Scholes at the volatility above, per 1 hBTC. The order book sets the real price."
         >
-          <span className="tnum text-[15px]">
+          <span
+            className={cn('tnum text-[15px]', premium > 0 && 'text-positive')}
+          >
             {quote === null ? '—' : formatUsd(usdToFixed(premium))}
           </span>
         </FieldRow>
@@ -116,7 +122,14 @@ export function PricingPanel({
           label="Chance of assignment"
           hint="Black–Scholes delta — the probability the option finishes above the strike and costs you part of the collateral."
         >
-          <span className="tnum text-[15px]">
+          {/* Assignment is the risk on this card. Above a coin flip it stops
+              being a footnote, and the colour says so alongside the figure. */}
+          <span
+            className={cn(
+              'tnum text-[15px]',
+              quote !== null && quote.delta >= 0.5 && 'text-warning',
+            )}
+          >
             {quote === null ? '—' : formatPercent(quote.delta, { dp: 0 })}
           </span>
         </FieldRow>
