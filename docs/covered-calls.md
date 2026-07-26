@@ -65,6 +65,18 @@ The package therefore ships four series modules:
 | `SF_CALL_C` | 1 day, further out of the money | Shows the strike/premium trade-off next to B. |
 | `SF_CALL_D` | 7 days | Longer tenor, so time value is visible in the premium. |
 
+### Strikes are placed in standard deviations, not percentages
+
+`init-series.mjs` sets each strike at `spot · exp(k·σ√T)` rather than at a fixed
+percentage above spot. A fixed offset is tenor-blind, and that breaks the short
+series specifically: 5% out of the money is a routine week for Bitcoin and a
+nine-sigma hour. At 50% vol a 5%-OTM call expiring in an hour prices at
+$0.0000000 — so series A, whose entire job is to be written and settled while
+someone watches, had nothing anyone would pay for. One sigma is ~0.5% at an
+hour, ~2.7% at a day and ~7% at a week, which keeps a premium meaningful at
+every tenor while preserving the comparisons: B and C share an expiry and
+differ only in strike, B and D share a strike distance and differ only in time.
+
 ### Re-arming series A is a republish, not a script
 
 The plan called for a `redeploy-series-a` script. It cannot exist. Each series'

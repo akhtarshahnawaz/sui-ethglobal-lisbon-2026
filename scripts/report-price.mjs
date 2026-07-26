@@ -35,6 +35,14 @@ const watch = process.argv.includes('--watch');
 const everySeconds = Number(arg('every', 60));
 const tolerance = Number(arg('tolerance', 0.05));
 
+/** `--price 72000` publishes that number instead of reading Pyth. See below. */
+const forcedPriceArg = arg('price');
+const forcedPrice = forcedPriceArg === undefined ? null : Number(forcedPriceArg);
+if (forcedPrice !== null && !(forcedPrice > 0)) {
+  console.error('--price must be a positive number of dollars, e.g. --price 72000');
+  process.exit(1);
+}
+
 const keypair = makeKeypair();
 const client = makeClient();
 const reader = makeClient(deepbook({ address: keypair.toSuiAddress() }));
@@ -60,6 +68,27 @@ async function deepbookMid() {
 }
 
 async function reportOnce() {
+  // `--price` forces an observation instead of reading Pyth. This exists so a
+  // demo can show what settlement does at a price the market is not currently
+  // at — in the money, at the strike, far out — without waiting for Bitcoin to
+  // oblige. It is loud on purpose: a forced price that looked like a real one
+  // would make every screenshot taken afterwards unreadable.
+  if (forcedPrice !== null) {
+    console.log(`  ⚠ SIMULATED ${formatUsd(usdToFixed(forcedPrice))} — not from Pyth`);
+    const tx = new Transaction();
+    tx.moveCall({
+      target: `${PACKAGE}::oracle::report`,
+      arguments: [
+        tx.object(ORACLE_CAP),
+        tx.object(FEED),
+        tx.pure.u64(usdToFixed(forcedPrice)),
+        tx.object('0x6'),
+      ],
+    });
+    await send(client, tx, keypair, `report ${formatUsd(usdToFixed(forcedPrice))} (simulated)`);
+    return;
+  }
+
   const pyth = await pythPrice();
   const mid = await deepbookMid();
 

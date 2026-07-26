@@ -44,15 +44,39 @@ const aMinutes = Number(arg('a-minutes', 60));
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+const YEAR = 365 * 24 * HOUR;
 const now = Date.now();
 
-/** Strike offsets chosen to make the strike/premium trade-off visible. */
+/** The vol the strikes are placed against. Matches `DEFAULT_IV` in the app. */
+const vol = Number(arg('vol', 0.5));
+
+/**
+ * Strikes are placed in **standard deviations**, not in fixed percentages.
+ *
+ * A fixed offset is tenor-blind, and that is fatal for the short series: 5%
+ * out of the money is a routine week for Bitcoin and a nine-sigma hour. Priced
+ * at 50% vol, a 5%-OTM call expiring in an hour is worth $0.0000000 — so the
+ * demo series, the one whose whole job is to be written and settled while
+ * someone watches, had a premium of exactly zero and nothing to sell.
+ *
+ * One sigma at this vol and tenor is what makes a premium meaningful at every
+ * expiry: ~0.5% for an hour, ~2.7% for a day, ~7% for a week. The comparisons
+ * the four series exist to show survive the change — B and C share an expiry
+ * and differ only in strike, B and D share a strike distance and differ only
+ * in time.
+ */
 const SERIES = [
-  { module: 'sf_call_a', witness: 'SF_CALL_A', symbol: 'sfCALL-A', otm: 0.05, expiry: now + aMinutes * MINUTE },
-  { module: 'sf_call_b', witness: 'SF_CALL_B', symbol: 'sfCALL-B', otm: 0.05, expiry: now + DAY },
-  { module: 'sf_call_c', witness: 'SF_CALL_C', symbol: 'sfCALL-C', otm: 0.1, expiry: now + DAY },
-  { module: 'sf_call_d', witness: 'SF_CALL_D', symbol: 'sfCALL-D', otm: 0.05, expiry: now + 7 * DAY },
+  { module: 'sf_call_a', witness: 'SF_CALL_A', symbol: 'sfCALL-A', sigmas: 1, expiry: now + aMinutes * MINUTE },
+  { module: 'sf_call_b', witness: 'SF_CALL_B', symbol: 'sfCALL-B', sigmas: 1, expiry: now + DAY },
+  { module: 'sf_call_c', witness: 'SF_CALL_C', symbol: 'sfCALL-C', sigmas: 2, expiry: now + DAY },
+  { module: 'sf_call_d', witness: 'SF_CALL_D', symbol: 'sfCALL-D', sigmas: 1, expiry: now + 7 * DAY },
 ];
+
+/** Strike `sigmas` standard deviations above spot, log-normally. */
+function strikeFor(series) {
+  const years = (series.expiry - now) / YEAR;
+  return spot * Math.exp(series.sigmas * vol * Math.sqrt(years));
+}
 
 const client = makeClient();
 const keypair = makeKeypair();
@@ -63,7 +87,7 @@ console.log(`Spot ${formatUsd(usdToFixed(spot))}, initialising four series as ${
 const ids = {};
 
 for (const series of SERIES) {
-  const strike = usdToFixed(spot * (1 + series.otm));
+  const strike = usdToFixed(strikeFor(series));
   const type = `${PACKAGE}::${series.module}::${series.witness}`;
 
   // The TreasuryCap was transferred to the publisher by the module's `init`.
