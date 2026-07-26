@@ -1,15 +1,26 @@
 /**
- * SatoshiFlow's own deployment, and the four option series.
+ * SatoshiFlow's own deployment, and the series it knows about.
  *
- * Everything here is read from the environment rather than hardcoded, because
- * unlike the Hashi and DeepBook constants — which are somebody else's, and
- * stable — these change every time we republish, and a stale package ID
- * compiled into the bundle is a demo that silently talks to a dead contract.
+ * Ids are read from the environment rather than hardcoded, because unlike the
+ * Hashi and DeepBook constants — which are somebody else's, and stable — these
+ * change every time we republish, and a stale package id compiled into the
+ * bundle is a demo that silently talks to a dead contract.
  *
- * The app is expected to run with these unset. Phase 2 is a strict superset of
- * Phase 1, so the bridge keeps working and every options surface renders an
- * explicit "not deployed on this network yet" state rather than an error.
- * See `isDeployed`.
+ * # Series are not in here any more
+ *
+ * They used to be: four definitions, four ids in four environment variables,
+ * and a `'A' | 'B' | 'C' | 'D'` union threaded through every component. That
+ * made "which series exist" a build-time fact, so creating one meant editing
+ * config and rebuilding — and it could never describe a series created after
+ * the bundle was made.
+ *
+ * The set now comes from the on-chain `Registry`, so a `SeriesKey` is whatever
+ * the chain says it is. See `readRegistry` in `lib/sui/satoshiflow.ts`.
+ *
+ * The app is expected to run with all of this unset. Phase 2 is a strict
+ * superset of Phase 1, so the bridge keeps working and every options surface
+ * renders an explicit "not deployed on this network yet" state rather than an
+ * error. See `isDeployed`.
  */
 
 import { HBTC } from '@/lib/config';
@@ -20,117 +31,68 @@ export const SATOSHIFLOW = {
   vaultId: process.env.NEXT_PUBLIC_SATOSHIFLOW_VAULT ?? '',
   /** Shared `PriceFeed` the settlement price is read from. */
   priceFeedId: process.env.NEXT_PUBLIC_SATOSHIFLOW_PRICE_FEED ?? '',
+  /** Shared `Registry` listing every series. */
+  registryId: process.env.NEXT_PUBLIC_SATOSHIFLOW_REGISTRY ?? '',
 } as const;
 
-export type SeriesKey = 'A' | 'B' | 'C' | 'D';
+/**
+ * Who may create series from the UI.
+ *
+ * Cosmetic, and deliberately so. The `AdminCap` is what actually authorises
+ * `create_series` on chain, and it is held by one address; this only decides
+ * whether to render a form that would otherwise abort for everyone else.
+ * Treating it as the security boundary would be a mistake — it is a courtesy.
+ */
+export const ADMIN_ADDRESS = process.env.NEXT_PUBLIC_ADMIN_ADDRESS ?? '';
+
+/** The marker suffix, e.g. `07`. Unique per live series, and reused after retirement. */
+export type SeriesKey = string;
 
 export interface SeriesDefinition {
   key: SeriesKey;
-  /** Move module holding the one-time witness. */
-  module: string;
-  /** The witness struct, which is also the coin type's final segment. */
-  witness: string;
   /** Ticker as rendered everywhere in the UI. */
   symbol: string;
-  /** One line, plain language, for the series selector. */
+  /** One line, plain language, for the series strip. */
   tenor: string;
-  /** DeepBook pool key for this series' premium market, if one exists. */
-  poolKey: string;
-  /** Shared `Series` object id, set at deploy time. */
+  /** Fully-qualified option coin type, exactly as the registry recorded it. */
+  coinType: string;
+  /** Shared `Series` object id. */
   objectId: string;
-  /** Pool id for the premium market. Empty until the pool is created. */
+  /** DeepBook pool for the premium market. Empty until one is created. */
   poolId: string;
+  /** DeepBook pool key, derived from the marker. */
+  poolKey: string;
 }
 
-const DEFINITIONS: Omit<SeriesDefinition, 'objectId' | 'poolId'>[] = [
-  {
-    key: 'A',
-    module: 'sf_call_a',
-    witness: 'SF_CALL_A',
-    symbol: 'sfCALL-A',
-    tenor: 'Same-session expiry',
-    poolKey: 'SFCALL_A_DBUSDC',
-  },
-  {
-    key: 'B',
-    module: 'sf_call_b',
-    witness: 'SF_CALL_B',
-    symbol: 'sfCALL-B',
-    tenor: '1 day',
-    poolKey: 'SFCALL_B_DBUSDC',
-  },
-  {
-    key: 'C',
-    module: 'sf_call_c',
-    witness: 'SF_CALL_C',
-    symbol: 'sfCALL-C',
-    tenor: '1 day, further out',
-    poolKey: 'SFCALL_C_DBUSDC',
-  },
-  {
-    key: 'D',
-    module: 'sf_call_d',
-    witness: 'SF_CALL_D',
-    symbol: 'sfCALL-D',
-    tenor: '7 days',
-    poolKey: 'SFCALL_D_DBUSDC',
-  },
-];
+/** The shared `Series<BTC, T>` object type. */
+export function seriesObjectType(series: SeriesDefinition): string {
+  return `${SATOSHIFLOW.packageId}::covered_call::Series<${HBTC.type}, ${series.coinType}>`;
+}
 
-const OBJECT_IDS: Record<SeriesKey, string> = {
-  A: process.env.NEXT_PUBLIC_SERIES_A ?? '',
-  B: process.env.NEXT_PUBLIC_SERIES_B ?? '',
-  C: process.env.NEXT_PUBLIC_SERIES_C ?? '',
-  D: process.env.NEXT_PUBLIC_SERIES_D ?? '',
-};
-
-const POOL_IDS: Record<SeriesKey, string> = {
-  A: process.env.NEXT_PUBLIC_POOL_SERIES_A ?? '',
-  B: process.env.NEXT_PUBLIC_POOL_SERIES_B ?? '',
-  C: process.env.NEXT_PUBLIC_POOL_SERIES_C ?? '',
-  D: process.env.NEXT_PUBLIC_POOL_SERIES_D ?? '',
-};
-
-export const SERIES: SeriesDefinition[] = DEFINITIONS.map((definition) => ({
-  ...definition,
-  objectId: OBJECT_IDS[definition.key],
-  poolId: POOL_IDS[definition.key],
-}));
-
-export function seriesByKey(key: SeriesKey): SeriesDefinition {
-  const found = SERIES.find((series) => series.key === key);
-  if (!found) throw new Error(`Unknown series ${key}`);
-  return found;
+/** The owned `WriterPosition<BTC, T>` object type. */
+export function writerPositionType(series: SeriesDefinition): string {
+  return `${SATOSHIFLOW.packageId}::covered_call::WriterPosition<${HBTC.type}, ${series.coinType}>`;
 }
 
 /** The option token's fully-qualified coin type. */
 export function optionCoinType(series: SeriesDefinition): string {
-  return `${SATOSHIFLOW.packageId}::${series.module}::${series.witness}`;
-}
-
-/** The shared `Series<BTC, SF_CALL_X>` object type. */
-export function seriesObjectType(series: SeriesDefinition): string {
-  return `${SATOSHIFLOW.packageId}::covered_call::Series<${HBTC.type}, ${optionCoinType(series)}>`;
-}
-
-/** The owned `WriterPosition<BTC, SF_CALL_X>` object type. */
-export function writerPositionType(series: SeriesDefinition): string {
-  return `${SATOSHIFLOW.packageId}::covered_call::WriterPosition<${HBTC.type}, ${optionCoinType(series)}>`;
+  return series.coinType;
 }
 
 /**
  * Whether the options half of the product is live on this network.
  *
- * Deliberately strict: a package with no vault, or a vault with no series, is
- * a half-deployment and rendering a write form against it would produce a
- * transaction that aborts. Better to say so on the page.
+ * The registry is part of the test now: without it the app cannot discover a
+ * single series, so a deployment missing one is a half-deployment and a write
+ * form rendered against it would build a transaction that aborts.
  */
 export function isDeployed(): boolean {
-  return Boolean(SATOSHIFLOW.packageId && SATOSHIFLOW.vaultId && SATOSHIFLOW.priceFeedId);
-}
-
-export function deployedSeries(): SeriesDefinition[] {
-  return SERIES.filter((series) => Boolean(series.objectId));
+  return Boolean(
+    SATOSHIFLOW.packageId &&
+      SATOSHIFLOW.vaultId &&
+      SATOSHIFLOW.priceFeedId &&
+      SATOSHIFLOW.registryId,
+  );
 }
 
 /** What is missing, phrased for the screen rather than for a log. */
@@ -139,6 +101,49 @@ export function missingDeployment(): string[] {
   if (!SATOSHIFLOW.packageId) missing.push('package');
   if (!SATOSHIFLOW.vaultId) missing.push('collateral vault');
   if (!SATOSHIFLOW.priceFeedId) missing.push('settlement price feed');
-  if (deployedSeries().length === 0) missing.push('option series');
+  if (!SATOSHIFLOW.registryId) missing.push('series registry');
   return missing;
+}
+
+/**
+ * Build a definition from one registry entry.
+ *
+ * `tenor` is derived rather than declared, because a series created at runtime
+ * has no hand-written description and "1 day, further out" was only ever true
+ * of a fixed set someone wrote by hand.
+ */
+export function definitionFromEntry({
+  coinType,
+  objectId,
+  poolId,
+  expiryMs,
+  symbol,
+}: {
+  coinType: string;
+  objectId: string;
+  poolId: string;
+  expiryMs: number;
+  symbol: string;
+}): SeriesDefinition {
+  const key = coinType.split('::').pop()?.replace(/^SF_/, '') ?? coinType;
+  return {
+    key,
+    symbol: symbol || `sfCALL-${key}`,
+    tenor: describeTenor(expiryMs),
+    coinType,
+    objectId,
+    poolId,
+    poolKey: `SFCALL_${key}_DBUSDC`,
+  };
+}
+
+/** A tenor a reader can scan, from an absolute expiry. */
+function describeTenor(expiryMs: number): string {
+  const ms = expiryMs - Date.now();
+  if (ms <= 0) return 'Expired';
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 90) return `${minutes} min`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours} hours`;
+  return `${Math.round(hours / 24)} days`;
 }

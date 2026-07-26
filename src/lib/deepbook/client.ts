@@ -33,7 +33,12 @@ import {
   type PoolMap,
 } from '@mysten/deepbook-v3';
 import { HASHI_TESTNET, HBTC, SUI_FULLNODE_URL, SUI_NETWORK } from '@/lib/config';
-import { SERIES, isDeployed, optionCoinType, SATOSHIFLOW } from '@/lib/options/config';
+import {
+  SATOSHIFLOW,
+  isDeployed,
+  optionCoinType,
+  type SeriesDefinition,
+} from '@/lib/options/config';
 
 /** Coin keys, as strings, because that is the currency the SDK's API deals in. */
 export const HBTC_KEY = 'HBTC';
@@ -47,7 +52,14 @@ const HBTC_POOL_ID = process.env.NEXT_PUBLIC_POOL_HBTC_DBUSDC ?? '';
 /** The BalanceManager key used throughout the app. One manager per user. */
 export const MANAGER_KEY = 'satoshiflow';
 
-export function buildCoinMap(): CoinMap {
+/**
+ * The SDK's coin map, including every option token the registry lists.
+ *
+ * Series arrive as an argument rather than from module scope now that they are
+ * discovered at runtime: a coin map built at import time could only ever
+ * describe series that existed when the bundle was made.
+ */
+export function buildCoinMap(series: readonly SeriesDefinition[] = []): CoinMap {
   const coins: CoinMap = {
     ...testnetCoins,
     [HBTC_KEY]: {
@@ -58,13 +70,13 @@ export function buildCoinMap(): CoinMap {
   };
 
   if (isDeployed()) {
-    for (const series of SERIES) {
+    for (const definition of series) {
       // Option tokens carry hBTC's 8 decimals, because one unit is backed by
       // exactly one satoshi. Any other scale would put a conversion factor in
       // the middle of the settlement arithmetic.
-      coins[series.poolKey.replace('_DBUSDC', '')] = {
+      coins[definition.poolKey.replace('_DBUSDC', '')] = {
         address: SATOSHIFLOW.packageId,
-        type: optionCoinType(series),
+        type: optionCoinType(definition),
         scalar: 10 ** HBTC.decimals,
       };
     }
@@ -73,7 +85,7 @@ export function buildCoinMap(): CoinMap {
   return coins;
 }
 
-export function buildPoolMap(): PoolMap {
+export function buildPoolMap(series: readonly SeriesDefinition[] = []): PoolMap {
   const pools: PoolMap = { ...testnetPools };
 
   if (HBTC_POOL_ID) {
@@ -84,11 +96,11 @@ export function buildPoolMap(): PoolMap {
     };
   }
 
-  for (const series of SERIES) {
-    if (!series.poolId) continue;
-    pools[series.poolKey] = {
-      address: series.poolId,
-      baseCoin: series.poolKey.replace('_DBUSDC', ''),
+  for (const definition of series) {
+    if (!definition.poolId) continue;
+    pools[definition.poolKey] = {
+      address: definition.poolId,
+      baseCoin: definition.poolKey.replace('_DBUSDC', ''),
       quoteCoin: QUOTE_KEY,
     };
   }
@@ -98,7 +110,11 @@ export function buildPoolMap(): PoolMap {
 
 export type DeepBookAwareClient = ReturnType<typeof createDeepbookClient>;
 
-function createDeepbookClient(address: string, managerId: string | null) {
+function createDeepbookClient(
+  address: string,
+  managerId: string | null,
+  series: readonly SeriesDefinition[],
+) {
   const balanceManagers: Record<string, BalanceManager> = managerId
     ? { [MANAGER_KEY]: { address: managerId } }
     : {};
@@ -109,8 +125,8 @@ function createDeepbookClient(address: string, managerId: string | null) {
   }).$extend(
     deepbook({
       address,
-      coins: buildCoinMap(),
-      pools: buildPoolMap(),
+      coins: buildCoinMap(series),
+      pools: buildPoolMap(series),
       balanceManagers,
     }),
   );
@@ -127,11 +143,20 @@ const cache = new Map<string, DeepBookAwareClient>();
  * would otherwise appear one render after the manager was created and never
  * clear.
  */
-export function getDeepbookClient(address: string, managerId: string | null): DeepBookAwareClient {
-  const key = `${address}:${managerId ?? 'none'}`;
+export function getDeepbookClient(
+  address: string,
+  managerId: string | null,
+  series: readonly SeriesDefinition[] = [],
+): DeepBookAwareClient {
+  // The series are part of the key because the coin and pool maps are baked
+  // into the client at construction. A client built before a series existed
+  // cannot price or trade it, and without this the stale one would be reused
+  // for the rest of the session.
+  const shape = series.map((definition) => `${definition.key}:${definition.poolId}`).join(',');
+  const key = `${address}:${managerId ?? 'none'}:${shape}`;
   let client = cache.get(key);
   if (!client) {
-    client = createDeepbookClient(address, managerId);
+    client = createDeepbookClient(address, managerId, series);
     cache.set(key, client);
   }
   return client;

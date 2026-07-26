@@ -10,6 +10,7 @@ import {
   buildPoolMap,
   getDeepbookClient,
 } from '@/lib/deepbook/client';
+import { useSeriesRegistry } from '@/hooks/use-options';
 
 function visibleRefetch(intervalMs: number) {
   return () => (typeof document !== 'undefined' && document.hidden ? false : intervalMs);
@@ -27,13 +28,15 @@ function visibleRefetch(intervalMs: number) {
  */
 export function useBalanceManager() {
   const account = useCurrentAccount();
+  const { data: registry } = useSeriesRegistry();
+  const definitions = registry ?? [];
 
   return useQuery({
     queryKey: ['deepbook', 'balanceManager', account?.address],
     enabled: Boolean(account?.address),
     staleTime: 10_000,
     queryFn: async () => {
-      const client = getDeepbookClient(account!.address, null);
+      const client = getDeepbookClient(account!.address, null, definitions);
       const ids = await client.deepbook.getBalanceManagerIds(account!.address);
       return ids.length > 0 ? ids[0] : null;
     },
@@ -44,16 +47,23 @@ export function useBalanceManager() {
 export function useDeepbook() {
   const account = useCurrentAccount();
   const { data: managerId } = useBalanceManager();
+  const { data: registry } = useSeriesRegistry();
+  const definitions = useMemo(() => registry ?? [], [registry]);
 
   return useMemo(() => {
     if (!account?.address) return null;
-    return getDeepbookClient(account.address, managerId ?? null);
-  }, [account?.address, managerId]);
+    return getDeepbookClient(account.address, managerId ?? null, definitions);
+  }, [account?.address, managerId, definitions]);
 }
 
 /** Does this pool key exist in our pool map? */
 export function usePoolExists(poolKey: string | null) {
-  return useMemo(() => (poolKey ? Boolean(buildPoolMap()[poolKey]) : false), [poolKey]);
+  const { data: registry } = useSeriesRegistry();
+  const series = useMemo(() => registry ?? [], [registry]);
+  return useMemo(
+    () => (poolKey ? Boolean(buildPoolMap(series)[poolKey]) : false),
+    [poolKey, series],
+  );
 }
 
 export interface BookLevel {

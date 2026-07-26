@@ -61,6 +61,11 @@ export function SeriesStrip({
             <Skeleton key={i} className="h-[132px] w-full rounded-md" />
           ))}
         </div>
+      ) : entries.length === 0 ? (
+        <p className="text-fg-muted px-5 py-8 text-center text-[13px]">
+          The registry has no live series yet. One has to be created before anything can be
+          written.
+        </p>
       ) : (
         <ul
           className="grid grid-cols-1 gap-2 p-3 sm:grid-cols-2 lg:grid-cols-4"

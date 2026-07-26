@@ -15,7 +15,13 @@
 
 import { Transaction } from '@mysten/sui/transactions';
 import { HBTC } from '@/lib/config';
-import { SATOSHIFLOW, optionCoinType, writerPositionType, type SeriesDefinition } from '@/lib/options/config';
+import {
+  SATOSHIFLOW,
+  definitionFromEntry,
+  optionCoinType,
+  writerPositionType,
+  type SeriesDefinition,
+} from '@/lib/options/config';
 import type { OnChainSeries } from '@/lib/options/series';
 import { suiClient } from './client';
 
@@ -299,4 +305,155 @@ export async function readVault(): Promise<VaultSnapshot> {
     obligationsSats: obligations,
     surplusSats: total > obligations ? total - obligations : 0n,
   };
+}
+
+/**
+ * Every series the registry knows about.
+ *
+ * This is the read that replaced four environment variables. A series created
+ * a minute ago shows up here without a rebuild, and a retired one drops out
+ * without an edit — which is the entire reason the registry exists.
+ *
+ * Retired entries are filtered out rather than surfaced: their marker has been
+ * handed back and any series re-armed onto it appears as its own live entry,
+ * so showing both would list the same coin type twice.
+ */
+export async function readRegistry(): Promise<SeriesDefinition[]> {
+  if (!SATOSHIFLOW.registryId) return [];
+
+  const { object } = await suiClient.core.getObject({
+    objectId: SATOSHIFLOW.registryId,
+    include: { json: true },
+  });
+  const entries = ((object.json ?? {}) as Record<string, unknown>).entries;
+  if (!Array.isArray(entries)) return [];
+
+  return entries
+    .filter((entry) => !entry?.retired)
+    .map((entry) =>
+      definitionFromEntry({
+        coinType: typeName(entry?.coin_type),
+        objectId: str(entry?.series_id),
+        poolId: optionId(entry?.pool_id),
+        expiryMs: Number(u64(entry?.expiry_ms)),
+        symbol: str(entry?.symbol),
+      }),
+    )
+    .filter((definition) => Boolean(definition.objectId && definition.coinType));
+}
+
+/**
+ * A Move `TypeName` as a plain string.
+ *
+ * gRPC has rendered this as a bare string and as `{ name }` depending on the
+ * shape of the surrounding struct, and getting it wrong yields a definition
+ * whose coin type is `[object Object]` — which then fails much later, at a
+ * balance lookup, with nothing pointing back here.
+ */
+function typeName(value: unknown): string {
+  if (typeof value === 'string') return normaliseType(value);
+  if (value && typeof value === 'object') {
+    const name = (value as Record<string, unknown>).name;
+    if (typeof name === 'string') return normaliseType(name);
+  }
+  return '';
+}
+
+/** `type_name::with_defining_ids` drops the leading `0x`; the SDK wants it. */
+function normaliseType(value: string): string {
+  return value.startsWith('0x') ? value : `0x${value}`;
+}
+
+/** A Move `Option<ID>`, in any of the shapes the JSON encoding uses. */
+function optionId(value: unknown): string {
+  if (!value) return '';
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) return typeof value[0] === 'string' ? value[0] : '';
+  const inner = (value as Record<string, unknown>).vec ?? (value as Record<string, unknown>).Some;
+  if (Array.isArray(inner)) return typeof inner[0] === 'string' ? inner[0] : '';
+  return typeof inner === 'string' ? inner : '';
+}
+
+// ── Creating a series ─────────────────────────────────────────────────────
+
+/** The framework's singleton `CoinRegistry`. Fixed address, shared. */
+const COIN_REGISTRY = '0xc';
+/** Markers declared in `satoshiflow::markers`. */
+export const MARKER_COUNT = 32;
+
+/**
+ * The lowest marker not currently backing a live series.
+ *
+ * Derived from the registry rather than tracked anywhere, so it cannot drift
+ * from what the chain will accept. Returns null when every marker is taken,
+ * which is a state the form has to explain rather than a failure to retry.
+ */
+export function firstFreeMarker(series: readonly SeriesDefinition[]): string | null {
+  const taken = new Set(series.map((definition) => definition.key));
+  for (let i = 1; i <= MARKER_COUNT; i++) {
+    const label = String(i).padStart(2, '0');
+    if (!taken.has(label)) return label;
+  }
+  return null;
+}
+
+/**
+ * Mint a currency for a free marker and open a series against it, in one
+ * transaction.
+ *
+ * Two calls rather than one because Sui's verifier will not let
+ * `coin_registry::new_currency<T>` be called with a type declared in another
+ * module, so the mint lives beside the marker. The `TreasuryCap` is a result
+ * passed straight into `create_series`, which means it exists only inside this
+ * transaction and never belongs to an address — the guarantee that minting
+ * option tokens requires locked collateral is unaffected.
+ */
+export function buildCreateSeries({
+  marker,
+  symbol,
+  strikeUsd,
+  expiryMs,
+  adminCapId,
+}: {
+  marker: string;
+  symbol: string;
+  /** USD, 2-dp fixed point, exactly as the contract stores it. */
+  strikeUsd: bigint;
+  expiryMs: number;
+  adminCapId: string;
+}): Transaction {
+  const tx = new Transaction();
+  const bytes = (text: string) => Array.from(new TextEncoder().encode(text));
+
+  const treasury = tx.moveCall({
+    target: `${SATOSHIFLOW.packageId}::markers::mint_cap_${marker}` as `${string}::${string}::${string}`,
+    arguments: [
+      tx.object(COIN_REGISTRY),
+      tx.pure.vector('u8', bytes(symbol)),
+      tx.pure.vector('u8', bytes(`SatoshiFlow Call ${marker}`)),
+      tx.pure.vector(
+        'u8',
+        bytes(
+          'Covered call on hBTC, cash-settled at expiry from collateral held by the SatoshiFlow vault.',
+        ),
+      ),
+    ],
+  });
+
+  tx.moveCall({
+    target: target('create_series'),
+    typeArguments: [HBTC.type, `${SATOSHIFLOW.packageId}::markers::SF_${marker}`],
+    arguments: [
+      tx.object(adminCapId),
+      tx.object(SATOSHIFLOW.registryId),
+      tx.object(SATOSHIFLOW.vaultId),
+      treasury,
+      tx.pure.vector('u8', bytes(symbol)),
+      tx.pure.u64(strikeUsd),
+      tx.pure.u64(expiryMs),
+      tx.object(CLOCK),
+    ],
+  });
+
+  return tx;
 }

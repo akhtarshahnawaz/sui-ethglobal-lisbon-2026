@@ -6,15 +6,15 @@ import { useCurrentAccount } from '@mysten/dapp-kit';
 import { suiClient } from '@/lib/sui/client';
 import {
   readPriceFeed,
+  readRegistry,
   readSeries,
   readVault,
   readWriterPositions,
 } from '@/lib/sui/satoshiflow';
 import {
-  deployedSeries,
   isDeployed,
   optionCoinType,
-  seriesByKey,
+  type SeriesDefinition,
   type SeriesKey,
 } from '@/lib/options/config';
 import type { OnChainSeries } from '@/lib/options/series';
@@ -24,23 +24,40 @@ function visibleRefetch(intervalMs: number) {
 }
 
 /**
- * Every deployed series, in one query.
+ * The series the registry lists.
  *
- * Batched rather than one query per series because the series selector shows
- * all four side by side and a torn read would let two of them disagree about
- * what time it is — which, on a page whose whole job is comparing expiries, is
- * exactly the wrong thing to be vague about.
+ * Refetched on a slower cadence than the series themselves: the set changes
+ * only when someone creates or retires one, whereas the contents change on
+ * every write and every settlement.
+ */
+export function useSeriesRegistry() {
+  return useQuery({
+    queryKey: ['satoshiflow', 'registry'],
+    enabled: isDeployed(),
+    queryFn: readRegistry,
+    refetchInterval: visibleRefetch(30_000),
+  });
+}
+
+/**
+ * Every registered series with its on-chain state, in one query.
+ *
+ * Batched rather than one query per series because the strip shows them side
+ * by side and a torn read would let two of them disagree about what time it
+ * is — which, on a page whose whole job is comparing expiries, is exactly the
+ * wrong thing to be vague about.
  */
 export function useSeriesList() {
-  const definitions = deployedSeries();
+  const { data: definitions } = useSeriesRegistry();
+  const list = definitions ?? [];
 
   return useQuery({
-    queryKey: ['satoshiflow', 'series', definitions.map((s) => s.objectId)],
-    enabled: isDeployed() && definitions.length > 0,
+    queryKey: ['satoshiflow', 'series', list.map((entry) => entry.objectId)],
+    enabled: isDeployed() && list.length > 0,
     refetchInterval: visibleRefetch(15_000),
     queryFn: () =>
       Promise.all(
-        definitions.map(async (definition) => ({
+        list.map(async (definition: SeriesDefinition) => ({
           definition,
           series: await readSeries(definition.objectId),
         })),
@@ -86,10 +103,11 @@ export function useVaultSnapshot() {
 /** The connected wallet's writer positions across every series. */
 export function useWriterPositions() {
   const account = useCurrentAccount();
-  const definitions = deployedSeries();
+  const { data } = useSeriesRegistry();
+  const definitions = data ?? [];
 
   return useQuery({
-    queryKey: ['satoshiflow', 'positions', account?.address],
+    queryKey: ['satoshiflow', 'positions', account?.address, definitions.length],
     enabled: Boolean(account?.address) && isDeployed() && definitions.length > 0,
     queryFn: () => readWriterPositions(account!.address, definitions),
     refetchInterval: visibleRefetch(15_000),
@@ -105,10 +123,11 @@ export function useWriterPositions() {
  */
 export function useOptionBalances() {
   const account = useCurrentAccount();
-  const definitions = deployedSeries();
+  const { data } = useSeriesRegistry();
+  const definitions = data ?? [];
 
   const results = useQueries({
-    queries: definitions.map((definition) => ({
+    queries: definitions.map((definition: SeriesDefinition) => ({
       queryKey: ['satoshiflow', 'optionBalance', account?.address, definition.key],
       enabled: Boolean(account?.address) && isDeployed(),
       refetchInterval: visibleRefetch(15_000),
@@ -124,8 +143,8 @@ export function useOptionBalances() {
 
   return useMemo(() => {
     const balances = new Map<SeriesKey, bigint>();
-    definitions.forEach((definition, index) => {
-      balances.set(definition.key, results[index]?.data ?? 0n);
+    definitions.forEach((definition: SeriesDefinition, index: number) => {
+      balances.set(definition.key, (results[index]?.data as bigint | undefined) ?? 0n);
     });
     return {
       balances,
@@ -137,7 +156,11 @@ export function useOptionBalances() {
 
 /** Convenience: series entry plus its definition, keyed for a detail view. */
 export function useSeriesEntry(key: SeriesKey) {
-  const definition = seriesByKey(key);
   const { data, isLoading, error } = useSeries(key);
-  return { definition, series: data?.series as OnChainSeries | undefined, isLoading, error };
+  return {
+    definition: data?.definition,
+    series: data?.series as OnChainSeries | undefined,
+    isLoading,
+    error,
+  };
 }

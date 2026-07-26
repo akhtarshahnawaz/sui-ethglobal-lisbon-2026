@@ -20,6 +20,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardHeader, InfoHint } from '@/components/ui/primitives';
 import { Amount } from '@/components/ui/amount';
+import { CreateSeriesForm } from '@/components/earn/create-series-form';
 import { NotDeployed } from '@/components/earn/not-deployed';
 import { Positions } from '@/components/earn/positions';
 import { PremiumMarket } from '@/components/earn/premium-market';
@@ -33,6 +34,7 @@ import {
   useOptionBalances,
   usePriceFeed,
   useSeriesList,
+  useSeriesRegistry,
   useVaultSnapshot,
   useWriterPositions,
 } from '@/hooks/use-options';
@@ -46,6 +48,7 @@ export default function EarnPage() {
   const queryClient = useQueryClient();
 
   const { data: entries, isLoading: seriesLoading } = useSeriesList();
+  const { data: registry } = useSeriesRegistry();
   const { data: feed } = usePriceFeed();
   const { data: vault } = useVaultSnapshot();
   const { data: balance } = useHbtcBalance();
@@ -84,6 +87,13 @@ export default function EarnPage() {
     // the page a horizontal scrollbar without making this a scroll container.
     <main className="mx-auto w-full max-w-[1440px] space-y-6 overflow-x-clip px-4 py-8 sm:px-6">
       <PageHeading />
+
+      {/* 0 — admin only, and hidden for everyone else. */}
+      <CreateSeriesForm
+        series={registry ?? []}
+        spotUsd={spotUsd}
+        onCreated={() => setSelected(null)}
+      />
 
       {/* 1 — pick a series. */}
       <SeriesStrip

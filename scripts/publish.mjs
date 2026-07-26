@@ -22,9 +22,12 @@
  * `init-series.mjs`.
  *
  * `create-series.mjs` is the current path: it mints a currency against a free
- * marker and registers the series, on demand, without publishing anything. The
- * four fixed series are kept because the app still reads them from
- * `.env.local`; once it reads the registry instead, they become redundant.
+ * marker and registers the series, on demand, without publishing anything.
+ *
+ * The four fixed `sf_call_*` series are legacy. The app reads the registry now,
+ * and `init_series` does not write to it, so anything `init-series.mjs` creates
+ * is invisible to the page. They are kept only so an older deployment still
+ * builds; use `create-series.mjs`.
  */
 import { execFileSync } from 'node:child_process';
 import { Transaction } from '@mysten/sui/transactions';
@@ -146,11 +149,16 @@ printEnv({
   NEXT_PUBLIC_SATOSHIFLOW_PRICE_FEED: feedId,
   NEXT_PUBLIC_SATOSHIFLOW_REGISTRY: registryId,
   SATOSHIFLOW_ADMIN_CAP: adminCap,
+  // Also exposed to the browser, because the create-series transaction has to
+  // reference the cap by id. Publishing the id gives nothing away: authority
+  // is owning the object, not knowing where it lives.
+  NEXT_PUBLIC_SATOSHIFLOW_ADMIN_CAP: adminCap,
+  NEXT_PUBLIC_ADMIN_ADDRESS: sender,
   SATOSHIFLOW_ORACLE_CAP: oracleCap,
 });
 
-console.log('Next: node scripts/init-series.mjs --spot <live BTC price>');
-console.log('  or: node scripts/create-series.mjs --minutes 10   (one series, on demand)\n');
+console.log('Next: node scripts/report-price.mjs --watch        (strikes are placed against it)');
+console.log('Then: node scripts/create-series.mjs --minutes 5   (or the Earn page, as admin)\n');
 
 /** hBTC on Sui testnet. Overridable for a local Hashi deployment. */
 function hbtcType() {
