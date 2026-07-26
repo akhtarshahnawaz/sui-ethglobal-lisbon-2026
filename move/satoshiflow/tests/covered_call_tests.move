@@ -16,6 +16,7 @@ use sui::coin::{Self, Coin};
 use sui::test_scenario::{Self as ts, Scenario};
 use satoshiflow::covered_call::{Self, Series, WriterPosition};
 use satoshiflow::oracle::{Self, PriceFeed, OracleCap};
+use satoshiflow::registry;
 use satoshiflow::vault::{Self, Vault, AdminCap};
 
 /// Stand-in for hBTC. Same 8 decimals, so the numbers below are satoshis.
@@ -836,3 +837,171 @@ fun cannot_create_a_series_that_has_already_expired() {
 // `WriterPosition` by value and deletes its `UID`. A second call has no object
 // to pass. This is stronger than an abort, and equally not testable — the code
 // that would test it does not compile.
+
+// ── Re-arming ─────────────────────────────────────────────────────────────
+//
+// The three assertions in `rearm_series` are the entire safety argument for
+// reusing a coin type: a series may only be re-armed once it has settled, once
+// every token has been burned, and once every satoshi it owed has gone back.
+// Each of those is pinned below, because a marker recycled while it still had
+// obligations would point a new strike at collateral that belonged to the old
+// one.
+
+/// Take a series through a full out-of-the-money lifecycle: written, settled,
+/// exercised to nothing, and fully reclaimed. That is the state `rearm_series`
+/// is allowed to act on.
+fun wind_down(scenario: &mut Scenario) {
+    write_as(scenario, WRITER, ONE_BTC, T0);
+    settle_as(scenario, RANDOM, 6_500_000, EXPIRY + 1000);
+
+    scenario.next_tx(WRITER);
+    {
+        let mut vault = scenario.take_shared<Vault<TEST_BTC>>();
+        let mut series = scenario.take_shared<Series<TEST_BTC, TEST_CALL>>();
+        let tokens = scenario.take_from_sender<Coin<TEST_CALL>>();
+        covered_call::exercise(&mut vault, &mut series, tokens, scenario.ctx()).burn_for_testing();
+        let position = scenario.take_from_sender<WriterPosition<TEST_BTC, TEST_CALL>>();
+        covered_call::reclaim_collateral(&mut vault, &mut series, position, scenario.ctx())
+            .burn_for_testing();
+        ts::return_shared(vault);
+        ts::return_shared(series);
+    };
+}
+
+/// A registry holding one entry for `TEST_CALL`, which is what `rearm` expects
+/// to find when it goes to update the recorded strike and expiry.
+fun registry_with_entry(scenario: &mut Scenario): registry::Registry {
+    let mut reg = registry::create_for_testing(scenario.ctx());
+    registry::record<TEST_CALL>(
+        &mut reg,
+        // The id is not read by `rearm`; only the coin type is matched on.
+        object::id_from_address(address::from_u256(1)),
+        b"sfCALL-T".to_string(),
+        STRIKE,
+        EXPIRY,
+    );
+    reg
+}
+
+#[test]
+fun rearm_resets_a_wound_down_series() {
+    let mut scenario = setup(STRIKE, EXPIRY);
+    wind_down(&mut scenario);
+
+    let new_strike = 8_000_000;
+    let new_expiry = EXPIRY + 24 * HOUR;
+
+    scenario.next_tx(ADMIN);
+    {
+        let admin = scenario.take_from_sender<AdminCap>();
+        let mut series = scenario.take_shared<Series<TEST_BTC, TEST_CALL>>();
+        let mut reg = registry_with_entry(&mut scenario);
+        let clock = clock_at(&mut scenario, EXPIRY + 2000);
+
+        covered_call::rearm_series(&admin, &mut reg, &mut series, new_strike, new_expiry, &clock);
+
+        assert!(series.strike_usd() == new_strike, 0);
+        assert!(series.expiry_ms() == new_expiry, 1);
+        assert!(!series.is_settled(), 2);
+        assert!(series.settlement_usd() == 0, 3);
+        // Per-arm counters start clean, so the next arm's wind-down check is
+        // about the next arm rather than about history.
+        assert!(series.total_written() == 0, 4);
+        assert!(series.total_reclaimed() == 0, 5);
+
+        clock::destroy_for_testing(clock);
+        registry::share_for_testing(reg);
+        ts::return_shared(series);
+        scenario.return_to_sender(admin);
+    };
+
+    // And the re-armed series is writable again, against the new strike.
+    write_as(&mut scenario, WRITER2, ONE_BTC, EXPIRY + 3000);
+    scenario.next_tx(WRITER2);
+    {
+        let series = scenario.take_shared<Series<TEST_BTC, TEST_CALL>>();
+        assert!(series.total_written() == ONE_BTC, 6);
+        assert!(series.outstanding_supply() == ONE_BTC, 7);
+        ts::return_shared(series);
+    };
+    scenario.end();
+}
+
+#[test]
+#[expected_failure(abort_code = covered_call::ENotSettled)]
+fun cannot_rearm_before_settlement() {
+    let mut scenario = setup(STRIKE, EXPIRY);
+    write_as(&mut scenario, WRITER, ONE_BTC, T0);
+
+    scenario.next_tx(ADMIN);
+    {
+        let admin = scenario.take_from_sender<AdminCap>();
+        let mut series = scenario.take_shared<Series<TEST_BTC, TEST_CALL>>();
+        let mut reg = registry_with_entry(&mut scenario);
+        let clock = clock_at(&mut scenario, EXPIRY + 2000);
+        covered_call::rearm_series(&admin, &mut reg, &mut series, 8_000_000, EXPIRY + HOUR, &clock);
+        clock::destroy_for_testing(clock);
+        registry::share_for_testing(reg);
+        ts::return_shared(series);
+        scenario.return_to_sender(admin);
+    };
+    scenario.end();
+}
+
+#[test]
+#[expected_failure(abort_code = covered_call::ESupplyOutstanding)]
+fun cannot_rearm_while_tokens_are_outstanding() {
+    let mut scenario = setup(STRIKE, EXPIRY);
+    write_as(&mut scenario, WRITER, ONE_BTC, T0);
+    // Settled, but the holder never exercised — the tokens still exist and
+    // still have a claim on collateral under the old strike.
+    settle_as(&mut scenario, RANDOM, 6_500_000, EXPIRY + 1000);
+
+    scenario.next_tx(ADMIN);
+    {
+        let admin = scenario.take_from_sender<AdminCap>();
+        let mut series = scenario.take_shared<Series<TEST_BTC, TEST_CALL>>();
+        let mut reg = registry_with_entry(&mut scenario);
+        let clock = clock_at(&mut scenario, EXPIRY + 2000);
+        covered_call::rearm_series(&admin, &mut reg, &mut series, 8_000_000, EXPIRY + HOUR, &clock);
+        clock::destroy_for_testing(clock);
+        registry::share_for_testing(reg);
+        ts::return_shared(series);
+        scenario.return_to_sender(admin);
+    };
+    scenario.end();
+}
+
+#[test]
+#[expected_failure(abort_code = covered_call::ECollateralOutstanding)]
+fun cannot_rearm_while_collateral_is_unreclaimed() {
+    let mut scenario = setup(STRIKE, EXPIRY);
+    write_as(&mut scenario, WRITER, ONE_BTC, T0);
+    settle_as(&mut scenario, RANDOM, 6_500_000, EXPIRY + 1000);
+
+    // Tokens burned, so supply is clear — but the writer has not taken their
+    // collateral back yet, so the vault still owes against this series.
+    scenario.next_tx(WRITER);
+    {
+        let mut vault = scenario.take_shared<Vault<TEST_BTC>>();
+        let mut series = scenario.take_shared<Series<TEST_BTC, TEST_CALL>>();
+        let tokens = scenario.take_from_sender<Coin<TEST_CALL>>();
+        covered_call::exercise(&mut vault, &mut series, tokens, scenario.ctx()).burn_for_testing();
+        ts::return_shared(vault);
+        ts::return_shared(series);
+    };
+
+    scenario.next_tx(ADMIN);
+    {
+        let admin = scenario.take_from_sender<AdminCap>();
+        let mut series = scenario.take_shared<Series<TEST_BTC, TEST_CALL>>();
+        let mut reg = registry_with_entry(&mut scenario);
+        let clock = clock_at(&mut scenario, EXPIRY + 2000);
+        covered_call::rearm_series(&admin, &mut reg, &mut series, 8_000_000, EXPIRY + HOUR, &clock);
+        clock::destroy_for_testing(clock);
+        registry::share_for_testing(reg);
+        ts::return_shared(series);
+        scenario.return_to_sender(admin);
+    };
+    scenario.end();
+}

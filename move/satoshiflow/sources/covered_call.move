@@ -51,8 +51,10 @@ module satoshiflow::covered_call;
 use std::string::{Self, String};
 use sui::clock::Clock;
 use sui::coin::{Self, Coin, TreasuryCap};
+
 use satoshiflow::events;
 use satoshiflow::oracle::{Self, PriceFeed};
+use satoshiflow::registry::{Self, Registry};
 use satoshiflow::vault::{Self, Vault, AdminCap};
 
 // ── Errors ────────────────────────────────────────────────────────────────
@@ -75,6 +77,10 @@ const EZeroStrike: u64 = 6;
 const EExpiryInPast: u64 = 7;
 /// The treasury handed over at initialisation has already minted supply.
 const ETreasuryNotEmpty: u64 = 8;
+/// The series still has option tokens outstanding, so it cannot be re-armed.
+const ESupplyOutstanding: u64 = 9;
+/// The series still owes collateral to writers, so it cannot be re-armed.
+const ECollateralOutstanding: u64 = 10;
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -118,7 +124,7 @@ public struct WriterPosition<phantom C, phantom T> has key, store {
 /// constants so they can be set against the live spot price at deploy time,
 /// which is the only moment we actually know it.
 public fun init_series<C, T>(
-    _admin: &AdminCap,
+    admin: &AdminCap,
     vault: &mut Vault<C>,
     treasury: TreasuryCap<T>,
     symbol: vector<u8>,
@@ -127,6 +133,21 @@ public fun init_series<C, T>(
     clock: &Clock,
     ctx: &mut TxContext,
 ) {
+    init_series_internal<C, T>(admin, vault, treasury, symbol, strike_usd, expiry_ms, clock, ctx);
+}
+
+/// Shared body of `init_series` and `create_series`, returning the id so the
+/// registry can record it without a second lookup.
+fun init_series_internal<C, T>(
+    _admin: &AdminCap,
+    vault: &mut Vault<C>,
+    treasury: TreasuryCap<T>,
+    symbol: vector<u8>,
+    strike_usd: u64,
+    expiry_ms: u64,
+    clock: &Clock,
+    ctx: &mut TxContext,
+): ID {
     assert!(strike_usd > 0, EZeroStrike);
     assert!(expiry_ms > clock.timestamp_ms(), EExpiryInPast);
     assert!(treasury.total_supply() == 0, ETreasuryNotEmpty);
@@ -148,8 +169,87 @@ public fun init_series<C, T>(
         total_reclaimed: 0,
     };
 
-    events::series_initialised(object::id(&series), series.symbol, strike_usd, expiry_ms);
+    let series_id = object::id(&series);
+    events::series_initialised(series_id, series.symbol, strike_usd, expiry_ms);
     transfer::share_object(series);
+    series_id
+}
+
+/// Create a series and record it in the registry.
+///
+/// This is the function that makes a series an operation rather than a
+/// deployment. The `TreasuryCap` comes from `markers::mint_cap_NN`, called in
+/// the same transaction — Sui's verifier will not let `new_currency<T>` be
+/// called with a type from another module, so the mint sits beside the marker
+/// declaration and the cap is passed here as a value.
+///
+/// It goes straight into the shared `Series` and can never be held by an
+/// address again, so the guarantee that minting requires locked collateral is
+/// exactly the one `init_series` already made.
+public fun create_series<C, T>(
+    admin: &AdminCap,
+    series_registry: &mut Registry,
+    vault: &mut Vault<C>,
+    treasury: TreasuryCap<T>,
+    symbol: vector<u8>,
+    strike_usd: u64,
+    expiry_ms: u64,
+    clock: &Clock,
+    ctx: &mut TxContext,
+) {
+    let series_id = init_series_internal<C, T>(
+        admin,
+        vault,
+        treasury,
+        symbol,
+        strike_usd,
+        expiry_ms,
+        clock,
+        ctx,
+    );
+    registry::record<T>(series_registry, series_id, string::utf8(symbol), strike_usd, expiry_ms);
+}
+
+/// Point a wound-down series at a new strike and expiry, in place.
+///
+/// Reset rather than replace, deliberately: the `Series` keeps its object id,
+/// so every reference to it survives — the registry entry, and more to the
+/// point the DeepBook pool, which is keyed on the coin type and cost 500 DEEP
+/// to create. Re-arming is what makes the marker set a ceiling on concurrent
+/// series rather than on how many can ever exist.
+///
+/// The three assertions are the whole safety argument. A series may only be
+/// re-armed once it has settled, once every option token has been burned, and
+/// once every satoshi it owed has been reclaimed — at which point nothing in
+/// the vault is accounted against it and the old strike binds nobody.
+public fun rearm_series<C, T>(
+    _admin: &AdminCap,
+    series_registry: &mut Registry,
+    series: &mut Series<C, T>,
+    strike_usd: u64,
+    expiry_ms: u64,
+    clock: &Clock,
+) {
+    assert!(series.settled, ENotSettled);
+    assert!(series.treasury.total_supply() == 0, ESupplyOutstanding);
+    assert!(series.total_reclaimed == series.total_written, ECollateralOutstanding);
+    assert!(strike_usd > 0, EZeroStrike);
+    assert!(expiry_ms > clock.timestamp_ms(), EExpiryInPast);
+
+    series.strike_usd = strike_usd;
+    series.expiry_ms = expiry_ms;
+    series.settled = false;
+    series.settlement_usd = 0;
+    series.settlement_observed_at_ms = 0;
+    series.settlement_source = string::utf8(b"");
+    // Per-arm counters. The vault's own locked/released totals stay cumulative;
+    // these describe the series a reader is actually looking at.
+    series.total_written = 0;
+    series.total_exercised = 0;
+    series.total_reclaimed = 0;
+
+    registry::rearm<T>(series_registry, strike_usd, expiry_ms);
+    events::series_initialised(object::id(series), series.symbol, strike_usd, expiry_ms);
 }
 
 /// Record the settlement price. Permissionless once the series has expired —
