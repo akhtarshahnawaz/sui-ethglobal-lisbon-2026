@@ -51,7 +51,7 @@ export function useHbtcBalance() {
  * which left the gas tile as a skeleton forever and meant the low-gas warning
  * never once fired.
  *
- * This is the rule stated in docs/architecture.md — our client owns every read —
+ * This is the rule stated in docs/engineering-notes.md — our client owns every read —
  * which this one query had quietly broken.
  */
 export function useSuiBalance() {

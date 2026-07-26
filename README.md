@@ -357,10 +357,7 @@ shorting a user.
 
 ## Further reading
 
-| Document | Contents |
-|---|---|
-| [`docs/covered-calls.md`](docs/covered-calls.md) | The options product in full, including worked settlement examples |
-| [`docs/bridge-flow.md`](docs/bridge-flow.md) | Deposit and withdrawal flows, protocol parameters |
-| [`docs/architecture.md`](docs/architecture.md) | How the app is put together |
-| [`docs/sui-stack-usage.md`](docs/sui-stack-usage.md) | What of the Sui stack is used, and where |
-| [`docs/testing.md`](docs/testing.md) | What is tested and why |
+[`docs/engineering-notes.md`](docs/engineering-notes.md) — the decisions that are not obvious
+from the code: the two-client split and why JSON-RPC cannot be used on testnet, how gas and
+transaction freshness are handled, which Sui primitives do load-bearing work, the settlement
+arithmetic worked through, how to test against signet, and the traps that cost real time.
